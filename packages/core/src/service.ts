@@ -89,6 +89,7 @@ export const DEFAULT_SETTINGS: Settings = {
   github_owners: [],
   github_team_reviews: false,
   user_name: null,
+  about_me: null,
 };
 
 export const TERMINAL_TEMPLATES: Record<Exclude<Settings["terminal"], "custom">, string> = {
@@ -1184,6 +1185,33 @@ export class MellowService {
       .orderBy(asc(proposals.id))
       .all()
       .map((p) => this.toProposal(p, p.task_id ? (titles.get(p.task_id) ?? null) : null));
+  }
+
+  /**
+   * What the user did with recent suggestions, so agents can learn from it: new tasks they dismissed
+   * (newest first), and suggested tasks they renamed after approving them.
+   */
+  recentFeedback(limit = 20): { dismissed: { title: string; reason: string; at: string }[]; renamed: { from: string; to: string }[] } {
+    const dismissed = this.db
+      .select()
+      .from(proposals)
+      .where(and(eq(proposals.kind, "new_task"), eq(proposals.status, "skipped"), eq(proposals.dismissed, true)))
+      .orderBy(desc(proposals.applied_at), desc(proposals.id))
+      .limit(limit)
+      .all()
+      .filter((p) => p.new_task?.title)
+      .map((p) => ({ title: p.new_task!.title, reason: p.reason, at: p.applied_at ?? p.created_at }));
+    const renamed = this.db
+      .select({ from: sql<string | null>`json_extract(${proposals.new_task}, '$.title')`, to: tasks.title })
+      .from(proposals)
+      .innerJoin(tasks, eq(tasks.id, proposals.result_task_id))
+      .where(and(eq(proposals.kind, "new_task"), eq(proposals.status, "applied")))
+      .orderBy(desc(proposals.applied_at), desc(proposals.id))
+      .limit(limit)
+      .all()
+      .filter((r): r is { from: string; to: string } => !!r.from && !!r.to && r.from.trim() !== r.to.trim())
+      .slice(0, 10);
+    return { dismissed, renamed };
   }
 
   /** User dismissed proposals in the inbox: they won't be proposed again. */

@@ -1,14 +1,14 @@
 // Settings: projects, agents & trust, get updates, terminal; advanced: connect an agent (MCP), prompts, developer.
-import type { Settings, TrustKey, TrustLevel } from "@mellow/core/types";
+import type { AgentName, Settings, TrustKey, TrustLevel } from "@mellow/core/types";
 import { AgentConnect } from "../../components/AgentConnect";
-import { Copy, Plus, Settings as SettingsIcon, X } from "lucide-react";
-import { useState } from "react";
+import { Check, Copy, Plus, Settings as SettingsIcon, TriangleAlert, X } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { Sparkle } from "../../components/icons";
 import { Avatar, Button, CodeBlock, Segmented, Spinner, Toggle } from "../../components/ui";
 import { call } from "../../lib/engine";
 import { agentLabel, stamp } from "../../lib/format";
 import { copyText } from "../../lib/native";
-import { useEnv, useMcpCommands, usePrompts, useRecentCalls, useRecentClients, useSettings } from "../../lib/queries";
+import { useAgentConnectors, useEnv, useMcpCommands, usePrompts, useRecentCalls, useRecentClients, useSettings } from "../../lib/queries";
 import { toast, toastError } from "../../lib/toast";
 import { seedDemoData } from "../../dev/seed";
 import { ProjectsSettings } from "./Projects";
@@ -349,11 +349,12 @@ function SyncSettings() {
   const s = useSettings().data;
   const set = useSet();
   if (!s) return <Spinner />;
-  const src = (k: keyof Settings["sources"], label: string, detail: string) => (
+  const src = (k: keyof Settings["sources"], label: string, detail: string, extra?: ReactNode) => (
     <div className="setting-row" key={k}>
       <div>
         <div>{label}</div>
         <div className="muted small">{detail}</div>
+        {extra}
       </div>
       <Toggle on={s.sources[k]} onChange={(v) => set("sources", { ...s.sources, [k]: v })} label={label} />
     </div>
@@ -374,8 +375,15 @@ function SyncSettings() {
         </div>
       )}
       {src("local_repos", "Code on this Mac", "Branches and commits in your project folders")}
-      {src("slack", "Slack", "Checked by your agent")}
-      {src("meetings", "Meeting notes", "Checked by your agent")}
+      {src("slack", "Slack", "Read by your agent through its own Slack connector", s.sources.slack && s.deep_sync && <AgentSees agent={s.default_agent} kind="slack" />)}
+      {src(
+        "meetings",
+        "Meeting notes",
+        "Read by your agent through its own connector (Granola, Fireflies, Otter…)",
+        s.sources.meetings && s.deep_sync && <AgentSees agent={s.default_agent} kind="meetings" />,
+      )}
+      <h3>About you</h3>
+      <AboutMe value={s.about_me} onSave={(v) => set("about_me", v)} />
       <h3>Agent</h3>
       <div className="setting-row">
         <div>
@@ -396,6 +404,98 @@ function SyncSettings() {
         <input type="time" className="input input-sm" style={{ width: 110 }} value={s.sync_schedule.at ?? ""} onChange={(e) => set("sync_schedule", { ...s.sync_schedule, at: e.target.value || null })} />
       </div>
       {s.last_sync_at && <div className="muted small">Last updated {stamp(s.last_sync_at)}</div>}
+    </div>
+  );
+}
+
+const CONNECTOR_HELP: Record<AgentName, { url: string; how: ReactNode }> = {
+  "claude-code": {
+    url: "https://docs.anthropic.com/en/docs/claude-code/mcp",
+    how: (
+      <>
+        Add it in the Claude app under Settings → Connectors, or run <span className="mono">claude mcp add</span> in a terminal.
+      </>
+    ),
+  },
+  codex: {
+    url: "https://github.com/openai/codex/blob/main/docs/config.md#mcp_servers",
+    how: (
+      <>
+        Add it as an <span className="mono">[mcp_servers]</span> entry in <span className="mono">~/.codex/config.toml</span>.
+      </>
+    ),
+  },
+};
+
+/** Whether the agent has a connector for Slack / meeting notes. Mellow never reads these itself. */
+function AgentSees({ agent, kind }: { agent: AgentName; kind: "slack" | "meetings" }) {
+  const q = useAgentConnectors(agent);
+  const label = agentLabel(agent);
+  const what = kind === "slack" ? "Slack" : "meeting notes";
+  const via = q.data?.servers.filter((x) => x.ok && x.kinds.includes(kind)).map((x) => x.name) ?? [];
+  const broken = q.data?.servers.filter((x) => !x.ok && x.kinds.includes(kind)).map((x) => x.name) ?? [];
+  const recheck = (
+    <button type="button" className="link small" onClick={() => void q.refetch()} disabled={q.isFetching}>
+      Check again
+    </button>
+  );
+  if (q.isLoading || q.isFetching)
+    return (
+      <div className="agent-sees muted small" data-testid={`sees-${kind}`}>
+        <Spinner size={11} /> Checking what {label} can see…
+      </div>
+    );
+  if (!q.data?.checked)
+    return (
+      <div className="agent-sees muted small" data-testid={`sees-${kind}`}>
+        Couldn't check {label}'s connectors. It will still try to read {what}. {recheck}
+      </div>
+    );
+  if (q.data.has[kind])
+    return (
+      <div className="agent-sees ok small" data-testid={`sees-${kind}`}>
+        <Check size={12} /> {kind === "slack" ? "Slack" : "Meeting notes"} via {label}
+        <span className="muted">({via.join(", ")})</span>
+      </div>
+    );
+  return (
+    <div className="agent-sees warn small" data-testid={`sees-${kind}`}>
+      <div>
+        <TriangleAlert size={12} /> {broken.length ? `${label}'s ${broken.join(", ")} connector isn't working` : `Not connected in ${label}`}: add a{" "}
+        {kind === "slack" ? "Slack" : "meeting notes"} connector to {label} so it can read your {kind === "slack" ? "messages" : "notes"}. Until then Get updates skips {what}.
+      </div>
+      <div className="muted">
+        {CONNECTOR_HELP[agent].how}{" "}
+        <a className="link" href={CONNECTOR_HELP[agent].url} target="_blank" rel="noreferrer">
+          How to
+        </a>{" "}
+        · {recheck}
+      </div>
+    </div>
+  );
+}
+
+/** Your own words about your work, for the agent that builds your tasks. Saved when you leave the field. */
+export function AboutMe({ value, onSave }: { value: string | null; onSave: (v: string | null) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const text = draft ?? value ?? "";
+  return (
+    <div className="about-me">
+      <textarea
+        className="input about-me-input"
+        rows={4}
+        maxLength={2000}
+        placeholder="e.g. I lead the billing team. This month: the new invoices page and hiring a designer. Reviews for Maya come first."
+        value={text}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => {
+          if (draft !== null && draft.trim() !== (value ?? "")) onSave(draft.trim() || null);
+          setDraft(null);
+        }}
+        aria-label="About you"
+        data-testid="about-me"
+      />
+      <div className="muted small">What do you work on and what matters right now? Your agent uses this to pick and word your tasks.</div>
     </div>
   );
 }

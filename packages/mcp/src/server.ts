@@ -1,5 +1,5 @@
 import { APP_SLUG, BUCKETS, CONFIDENCES, CONTEXT_KINDS, LANES, MellowError, LINK_KINDS, NEXT_ACTION_OWNERS, PR_STATES, PRIORITIES, SUBTASK_OWNERS, type MellowService } from "@mellow/core";
-import { PROMPTS, renderPrompt } from "@mellow/prompts";
+import { aboutArg, feedbackArg, PROMPTS, renderPrompt } from "@mellow/prompts";
 import { McpServer, ResourceTemplate, type RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import pkg from "../package.json" with { type: "json" };
@@ -260,6 +260,9 @@ export function createServer(lane: MellowService, opts: { clientOverride?: strin
       if (p.args.some((a) => a.name === "since") && !values.since) {
         values.since = lane.getSettings().last_sync_at ?? new Date(Date.now() - 86_400_000).toISOString();
       }
+      // Same "about me" and recent dismissals Get updates passes, unless the caller gave their own.
+      if (p.args.some((a) => a.name === "about") && !values.about) values.about = aboutArg(lane.getSettings().about_me);
+      if (p.args.some((a) => a.name === "feedback") && !values.feedback) values.feedback = feedbackArg(lane.recentFeedback(20));
       if (p.name === "work_on_task" || p.name === "enrich_task") {
         if (!values.id) throw new Error(`${p.name} needs a task id`);
         values.id = values.id.toUpperCase();

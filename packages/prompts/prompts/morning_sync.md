@@ -1,13 +1,21 @@
 ---
 title: Morning sync
 description: What "Get updates" runs. Sync Mellow with everything since the last sync.
-args: since, leads?
+args: since, leads?, about?, feedback?
 shared: true
 ---
 Sync Mellow with everything that happened since {since}.
 
+{about}
+
+{feedback}
+
 Leads: new work on GitHub and in my repos that isn't in Mellow yet.
 {leads}
+
+Keep the bar high: suggest a new task only when it's clearly mine to
+act on and matters now. Adding to a task I already have beats a new
+one.
 
 1. list_tasks for lanes in_progress and waiting, plus done_week.
    Mellow already proposes lane moves for linked PRs (merged, review
@@ -16,9 +24,13 @@ Leads: new work on GitHub and in my repos that isn't in Mellow yet.
    meeting_digest rules, but only for existing tasks and new asks to me.
 3. Turn leads into tasks the bootstrap way: group each lead with the
    Slack or meeting context and tasks it belongs to. add_link when it
-   belongs to an existing task; propose_task with a plain-words
-   outcome title, goal and links when it's new work; skip noise.
-   Never one task per PR by default.
+   belongs to an existing task. For new work, propose_task with a
+   plain-words outcome title, a one-sentence reason saying why it's
+   mine with the link as source, goal, links and project(s) (reuse
+   existing names). Never one task per PR. Skip noise and anything
+   that isn't mine to act on. Put first what someone is waiting on
+   me for, then deadlines, then recent work, and use what I said
+   about myself to judge what matters.
 4. Read my agent sessions since {since} that mention a task ID or ran
    on a task's branch. add_context with what was done and where it
    stopped; tick finished subtasks.

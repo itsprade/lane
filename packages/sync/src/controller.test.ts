@@ -1,5 +1,8 @@
-import { beforeEach, expect, test } from "bun:test";
-import { MellowService, openDb, type SyncState } from "@mellow/core";
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { MellowService, openDb, summarizeFound, type SyncState } from "@mellow/core";
 import { SyncController, type AgentProcess, type SyncDeps } from "./controller.ts";
 import type { Runner } from "./run.ts";
 
@@ -261,4 +264,162 @@ test("agent not signed in: doesn't run it, asks for one clear step instead of an
   expect(s.error).toBeNull();
   expect(s.sources.find((x) => x.source === "agent")!.detail).toContain("isn't signed in");
   expect(lane.getSettings().last_sync_at).toBeNull();
+});
+
+// ── Falling back to the other agent ──
+
+const CODEX_HOME = process.env.CODEX_HOME;
+afterEach(() => {
+  if (CODEX_HOME === undefined) delete process.env.CODEX_HOME;
+  else process.env.CODEX_HOME = CODEX_HOME;
+});
+
+/** Codex reads its MCP servers from $CODEX_HOME/config.toml: point it at a temp one. */
+function codexConfig(withMellow: boolean) {
+  const dir = mkdtempSync(join(tmpdir(), "codex-"));
+  writeFileSync(join(dir, "config.toml"), withMellow ? '[mcp_servers.mellow]\ncommand = "mellow-mcp"\n' : "");
+  process.env.CODEX_HOME = dir;
+}
+
+/** Claude Code that's connected to Mellow; signed in or not. Codex `login status` exits 0 (signed in). */
+const agentsRun =
+  (claudeSignedIn: boolean): Runner =>
+  async (cmd) => {
+    const line = cmd.slice(1).join(" ");
+    if (line === "mcp get mellow") return { code: 0, stdout: "mellow: connected", stderr: "" };
+    if (line === "auth status --json") return { code: claudeSignedIn ? 0 : 1, stdout: JSON.stringify({ loggedIn: claudeSignedIn }), stderr: "" };
+    if (line === "login status") return { code: 0, stdout: "Logged in", stderr: "" };
+    if (line === "--help" || line === "exec --help") return { code: 0, stdout: "--allowedTools --skip-git-repo-check", stderr: "" };
+    return { code: 0, stdout: "", stderr: "" };
+  };
+
+test("default agent not signed in, the other one ready: Get updates uses the other one and says so", async () => {
+  codexConfig(true);
+  let argv: string[] = [];
+  let got = null as Parameters<SyncDeps["prompt"]>[0] | null;
+  const c = new SyncController(
+    deps({
+      bins: () => ({ gh: null, git: null, claude: "/x/claude", codex: "/x/codex" }),
+      run: agentsRun(false),
+      prompt: (input) => {
+        got = input;
+        return "go";
+      },
+      spawn: (a) => {
+        argv = a;
+        const child = fakeChild();
+        child.end(0);
+        return child;
+      },
+    }),
+  );
+  c.start({ deep: true });
+  await c.whenDone();
+  const s = c.get();
+  expect(argv.slice(0, 2)).toEqual(["/x/codex", "exec"]);
+  expect(got!.agent).toBe("codex");
+  expect(s.action).toBeNull();
+  const row = s.sources.find((x) => x.source === "agent")!;
+  expect(row).toMatchObject({ label: "Codex", state: "done" });
+  expect(row.notes).toEqual(["Using Codex: Claude Code isn't signed in"]);
+  expect(s.log).toContain("Using Codex: Claude Code isn't signed in");
+  expect(lane.getSettings().last_sync_at).toBe(NOW.toISOString());
+});
+
+test("default Codex not installed, Claude Code ready: uses Claude Code", async () => {
+  lane.setSetting("default_agent", "codex");
+  let argv: string[] = [];
+  const c = new SyncController(
+    deps({
+      bins: () => ({ gh: null, git: null, claude: "/x/claude", codex: null }),
+      run: agentsRun(true),
+      spawn: (a) => {
+        argv = a;
+        const child = fakeChild();
+        child.end(0);
+        return child;
+      },
+    }),
+  );
+  c.start({ deep: true });
+  await c.whenDone();
+  expect(argv[0]).toBe("/x/claude");
+  expect(c.get().sources.find((x) => x.source === "agent")!.notes).toEqual(["Using Claude Code: Codex isn't installed"]);
+  expect(c.get().action).toBeNull();
+});
+
+test("neither agent ready: the default agent's step, as before", async () => {
+  codexConfig(false); // Codex installed but not connected to Mellow
+  const c = new SyncController(
+    deps({
+      bins: () => ({ gh: null, git: null, claude: "/x/claude", codex: "/x/codex" }),
+      run: agentsRun(false),
+      spawn: () => {
+        throw new Error("should not spawn");
+      },
+    }),
+  );
+  c.start({ deep: true });
+  await c.whenDone();
+  const s = c.get();
+  expect(s.action).toEqual({ kind: "sign_in", agent: "claude-code" });
+  expect(s.sources.find((x) => x.source === "agent")).toMatchObject({ label: "Claude Code", state: "error" });
+  expect(s.sources.find((x) => x.source === "agent")!.notes).toBeUndefined();
+});
+
+// ── The agent's own connectors ──
+
+test("Slack on in Mellow but not connected in the agent: skipped, said on the row and passed to the prompt", async () => {
+  lane.setSetting("sources", { github: false, local_repos: false, slack: true, meetings: true });
+  let got = null as Parameters<SyncDeps["prompt"]>[0] | null;
+  const c = new SyncController(
+    deps({
+      bins: () => ({ gh: null, git: null, claude: "/x/claude", codex: null }),
+      run: agentsRun(true),
+      connectors: async (agent) => ({ agent, checked: true, servers: [{ name: "granola", ok: true, kinds: ["meetings"] }], has: { slack: false, meetings: true, calendar: false, issues: false } }),
+      prompt: (input) => {
+        got = input;
+        return "go";
+      },
+      spawn: () => {
+        const child = fakeChild();
+        child.end(0);
+        return child;
+      },
+    }),
+  );
+  c.start({ deep: true });
+  await c.whenDone();
+  expect(got!.missing).toEqual(["slack"]);
+  const row = c.get().sources.find((x) => x.source === "agent")!;
+  expect(row.notes).toEqual(["Slack isn't connected in Claude Code, so it was skipped"]);
+  expect(c.get().log).toContain("Slack isn't connected in Claude Code, so it was skipped");
+});
+
+test("found items carry kind and lane, for the end-of-run summary", async () => {
+  lane.setSetting("last_sync_at", "2026-12-07T09:00:00.000Z");
+  const child = fakeChild();
+  let spawned = false;
+  const c = new SyncController(
+    deps({
+      bins: () => ({ gh: null, git: null, claude: "/x/claude", codex: null }),
+      run: agentsRun(true),
+      spawn: () => {
+        spawned = true;
+        return child;
+      },
+    }),
+  );
+  c.start({ deep: true });
+  while (!spawned) await Bun.sleep(2);
+  lane.proposeTask({ title: "Review Maya's export PR", priority: "high", tags: ["review"], reason: "Review asked of you", source: { url: "https://github.com/acme/app/pull/9" }, confidence: "high" }, "claude-code");
+  lane.proposeTask({ title: "Ship billing export", priority: "medium", lane: "done_week", reason: "Merged Tuesday", source: { url: "https://github.com/acme/app/pull/8" }, confidence: "high" }, "claude-code");
+  child.end(0);
+  await c.whenDone();
+  const found = c.get().found;
+  expect(found.map((f) => [f.kind, f.lane ?? null])).toEqual([
+    ["new_task", "backlog"],
+    ["new_task", "done_week"],
+  ]);
+  expect(summarizeFound(found).line).toBe("2 suggestions: 1 waiting on you, 1 finished");
 });

@@ -23,6 +23,9 @@ const FALLBACKS: Record<string, string> = {
   subtask: "the first open subtask",
   id: "every task in in_progress",
   days: "14",
+  // Optional paragraphs on their own line: left out (with their blank line) when not given.
+  about: "",
+  feedback: "",
   // Used when a prompt runs without Mellow's fast pass (Prompt library, other agents).
   leads:
     "None given: find them yourself with gh and git. My open PRs (gh search prs --author=@me --state open), reviews asked of me by name (gh search prs user-review-requested:@me --state open), issues assigned to me (gh search issues --assignee=@me --state open), and branches in each project's repo_path with my recent commits and no PR. Ignore review requests sent only to a team.",
@@ -57,6 +60,33 @@ export function getPrompt(name: string): PromptDef {
   return p;
 }
 
+const oneLine = (s: string, n = 140) => {
+  const t = s.replace(/\s+/g, " ").trim();
+  return t.length > n ? `${t.slice(0, n - 1)}…` : t;
+};
+
+/** {about} for bootstrap / morning_sync: the user's own words from Settings, or "" when unset. */
+export function aboutArg(about: string | null | undefined): string {
+  const t = about?.trim();
+  return t ? `About me, in my words (use it to judge what matters and how to word tasks):\n${t.slice(0, 2000)}` : "";
+}
+
+export type Feedback = { dismissed: { title: string; reason: string }[]; renamed: { from: string; to: string }[] };
+
+/** {feedback} for bootstrap / morning_sync: recent dismissals and renames, or "" when there's nothing to learn from. */
+export function feedbackArg(fb: Feedback): string {
+  const out: string[] = [];
+  if (fb.dismissed.length) {
+    out.push("Suggestions I dismissed recently. Don't suggest work like this:");
+    for (const d of fb.dismissed) out.push(`- ${oneLine(d.title, 100)}${d.reason ? ` (suggested because: ${oneLine(d.reason)})` : ""}`);
+  }
+  if (fb.renamed.length) {
+    out.push("Suggested tasks I renamed after approving them. Title new tasks the way I did:");
+    for (const r of fb.renamed) out.push(`- "${oneLine(r.from, 100)}" -> "${oneLine(r.to, 100)}"`);
+  }
+  return out.join("\n");
+}
+
 /** Fills {placeholders}; shared rules are prepended unless the prompt opts out. */
 export function renderPrompt(name: string, values: Record<string, string | number | undefined | null> = {}): string {
   const p = getPrompt(name);
@@ -70,6 +100,6 @@ export function renderPrompt(name: string, values: Record<string, string | numbe
     if (v !== undefined && v !== null && String(v) !== "") return String(v);
     const def = p.args.find((a) => a.name === k)?.default;
     return def ?? FALLBACKS[k] ?? `{${k}}`;
-  });
+  }).replace(/\n{3,}/g, "\n\n");
   return p.shared ? `${SHARED_RULES}\n\n${body}` : body;
 }

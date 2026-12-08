@@ -2,7 +2,7 @@
 import { pathToFileURL } from "node:url";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
-import { githubOwnerAllowed, MellowError, type MellowService, type Project, type Proposal, type SyncFound, type SyncSourceStatus } from "@mellow/core";
+import { foundFromProposal, githubOwnerAllowed, MellowError, type MellowService, type Project, type Proposal, type SyncFound, type SyncSourceStatus } from "@mellow/core";
 import { decideForTask, fetchAssignedIssues, fetchLogin, fetchMyOpenPrsAnywhere, fetchMyPrs, fetchPr, fetchReviewRequests, ghAuthProblem, prKey, prState, reviewers, type GhPr, type GhSearchPr } from "./github.ts";
 import { branchTitle, hasRecentCommits, readBranches, recentBranches, taskIdsInBranch } from "./git.ts";
 import { scanRepos } from "./repos.ts";
@@ -99,7 +99,7 @@ function taskForUrl(lane: MellowService, url: string): string | null {
 }
 
 function record(ctx: Ctx, p: Proposal, from: SyncFound["from"], title: string) {
-  const f: SyncFound = { proposal_id: p.id, task_id: p.task_id, title, from, bucket: p.bucket };
+  const f: SyncFound = foundFromProposal(p, from, title);
   ctx.found.push(f);
   ctx.onFound?.(f);
 }

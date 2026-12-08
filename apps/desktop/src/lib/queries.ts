@@ -3,6 +3,8 @@
 import { pushUndo } from "./undo";
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
+  AgentConnectors,
+  AgentName,
   ApplyResult,
   EnrichJob,
   EnvInfo,
@@ -65,6 +67,9 @@ export const useEnrichState = () =>
 export const useRecentClients = () => useQuery({ queryKey: qk.clients, queryFn: () => call<{ client: string; last_at: string }[]>("recentClients") });
 export const useRecentCalls = () => useQuery({ queryKey: qk.calls, queryFn: () => call<McpCallRow[]>("recentCalls", 50) });
 export const useEnv = () => useQuery({ queryKey: qk.env, queryFn: () => call<EnvInfo>("env"), ...staticMeta });
+/** The agent's own MCP servers (Slack, meeting notes…). Slow to check (`claude mcp list`), so kept for a few minutes. */
+export const useAgentConnectors = (agent: AgentName) =>
+  useQuery({ queryKey: ["agentConnectors", agent] as const, queryFn: () => call<AgentConnectors>("agentConnectors", agent), meta: { static: true }, staleTime: 5 * 60_000, retry: false });
 export const useMcpCommands = () =>
   useQuery({ queryKey: qk.mcpCommands, queryFn: () => call<{ path: string; claude: string; codex_toml: string }>("mcpCommands"), ...staticMeta });
 export const usePrompts = () => useQuery({ queryKey: qk.prompts, queryFn: () => call<PromptInfo[]>("listPrompts"), ...staticMeta });

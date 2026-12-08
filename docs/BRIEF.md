@@ -300,7 +300,7 @@ Every write takes `source` and `reason`. Return the updated object.
 When trust settings allow it, also expose `create_task`, `update_task`, `move_task` (hidden by default). Return clear errors for unknown fields and invalid enums (e.g. `Unknown field "owner". Allowed: …`).
 
 ### 6.3 MCP prompts (shipped as MCP prompts; Claude Code shows them as slash commands, e.g. `/mcp__mellow__morning_sync`)
-`bootstrap(projects?, days=14)`, `morning_sync(since)`, `slack_sweep(channels?, since)`, `meeting_digest(meeting)`, `git_sweep(repos?)`, `enrich_task(id)`, `work_on_task(id, subtask?)`, `wrap_up(id?)`. The UI also has a Prompt library with Copy for agents that don't list MCP prompts.
+`bootstrap(projects?, days=45, channels?, leads?, about?, feedback?)`, `morning_sync(since, leads?, about?, feedback?)`, `slack_sweep(channels?, since)`, `meeting_digest(meeting)`, `git_sweep(repos?)`, `enrich_task(id)`, `work_on_task(id, subtask?)`, `wrap_up(id?)`. The UI also has a Prompt library with Copy for agents that don't list MCP prompts.
 
 ### 6.4 Prompt texts (store in `packages/prompts/*.md`)
 
@@ -327,6 +327,10 @@ You are updating Mellow, my local task tracker, through the mellow MCP server.
 Build my task list from scratch for the last {days} days.
 Projects: {projects}
 
+{about}
+
+{feedback}
+
 Leads: new work on GitHub and in my repos that isn't in Mellow yet.
 {leads}
 
@@ -336,38 +340,58 @@ Read these next to the leads:
 - Meetings: notes or transcripts from my meeting tool. Only action
   items assigned to me or that I took on.
 
+Aim for the 5-12 most important units of work, not everything you
+found. A short list I trust beats a long one I have to clean up.
+
 Steps:
 1. Read all leads, Slack and meetings before writing anything.
 2. Group into units of work: one outcome = one task. A Slack ask, the
    meeting action item and the PR that answers it are one task. A PR
-   and its follow-ups are one task. Not every lead is a task.
-3. Skip bot and dependency PRs, abandoned work, and anything I'm not
-   expected to act on. Work I finished in the window can be a task
-   too: done_week if it finished this week (since Monday), else done.
-4. For each task, propose_task with:
+   and its follow-ups are one task. Never one task per PR. Not every
+   lead is a task.
+3. Skip anything that isn't mine to act on: bot and dependency PRs,
+   abandoned work, FYIs, other people's action items, reviews sent
+   only to a team. Work I finished in the window can be a task too:
+   done_week if it finished this week (since Monday), else done.
+4. Rank what's left and keep the top: someone waiting on me first (a
+   review or answer asked of me, something I promised), then
+   deadlines, then what I touched most recently. Use what I said
+   about myself to judge what matters right now.
+5. For each task, propose_task with:
    - title: the outcome in plain words ("Ship billing export"), not
      a PR title, branch name or ticket ID
-   - project, priority, goal (one line: why it matters), done_when
+   - reason: one plain sentence on why it's mine and why now ("Maya
+     asked for it in #billing on Tuesday"), with the link as source
+   - project(s), priority, goal (one line: why it matters), done_when
      when it's stated or clear
    - links: every lead it covers, plus the Slack or meeting link
    - 2-6 subtasks only when the work clearly has steps
    Then add_context with what Slack or the meeting said.
-5. Lane: my PR waiting on review -> waiting (waiting_on = reviewer),
+6. Lane: my PR waiting on review -> waiting (waiting_on = reviewer),
    work I'm coding now -> in_progress, a review asked of me ->
    backlog with tag review, everything else -> backlog.
-6. project is a short name that groups the work ("Billing",
-   "Hiring"), like a tag. Reuse an existing one when it fits; a new
-   name is created when I approve. Leave it empty if nothing fits.
-   Call add_project with github/repo_path only for a repo where I
-   write code, never just because someone asked me for a review.
+7. project(s): one or more short names that group the work
+   ("Billing", "Hiring"), like tags. Reuse existing names from
+   list_projects when they fit; a new name is created when I approve.
+   Leave it empty if nothing fits. Call add_project with
+   github/repo_path only for a repo where I write code, never just
+   because someone asked me for a review.
 ```
 
 **morning_sync (what "Get updates" runs)**
 ```text
 Sync Mellow with everything that happened since {since}.
 
+{about}
+
+{feedback}
+
 Leads: new work on GitHub and in my repos that isn't in Mellow yet.
 {leads}
+
+Keep the bar high: suggest a new task only when it's clearly mine to
+act on and matters now. Adding to a task I already have beats a new
+one.
 
 1. list_tasks for lanes in_progress and waiting, plus done_week.
    Mellow already proposes lane moves for linked PRs (merged, review
@@ -376,9 +400,13 @@ Leads: new work on GitHub and in my repos that isn't in Mellow yet.
    meeting_digest rules, but only for existing tasks and new asks to me.
 3. Turn leads into tasks the bootstrap way: group each lead with the
    Slack or meeting context and tasks it belongs to. add_link when it
-   belongs to an existing task; propose_task with a plain-words
-   outcome title, goal and links when it's new work; skip noise.
-   Never one task per PR by default.
+   belongs to an existing task. For new work, propose_task with a
+   plain-words outcome title, a one-sentence reason saying why it's
+   mine with the link as source, goal, links and project(s) (reuse
+   existing names). Never one task per PR. Skip noise and anything
+   that isn't mine to act on. Put first what someone is waiting on
+   me for, then deadlines, then recent work, and use what I said
+   about myself to judge what matters.
 4. Read my agent sessions since {since} that mention a task ID or ran
    on a task's branch. add_context with what was done and where it
    stopped; tick finished subtasks.
@@ -485,8 +513,11 @@ set_next_action. Keep each left_off under 60 words.
 ### Get updates
 1. **Fast pass (no AI, < 5 s):** only things I'm directly involved in, active in the last 45 days: my PRs, reviews asked of me by name (team requests only if Settings → "Include team review requests" is on), issues assigned to me (`gh search … --updated >=<date>`), and recent branches (`git for-each-ref`). It never creates tasks. It proposes lane moves for tasks that already link a PR (merged → done_week, or done if merged before this week; review requested → waiting; changes requested → in_progress), and lists everything new as **leads**. Repos with my PRs or recent commits become projects; a review request never adds one.
 2. **Deep pass (agent):** the agent turns leads into tasks, reading Slack and meetings next to them, grouping what belongs together, and proposing done_week / done for finished work. First run: `bootstrap` over 45 days; later runs: `morning_sync` since `last_sync_at`. Leads are passed in the prompt. With no agent installed or connected, the run says so with a Connect button and creates nothing new. Spawn the default agent headless, e.g. `claude -p "<prompt>" --allowedTools "mcp__mellow__*,Bash(gh:*),Bash(git:*)"` or `codex exec "<prompt>"`, cwd = home. Stream stdout to the sync screen; parse nothing — proposals arrive through MCP.
+   - If the default agent isn't installed, connected or signed in but the other one is ready, use the other one and say so on the agent row ("Using Codex: Claude Code isn't signed in"). Only when neither is ready does the run stop for the default agent's step.
+   - Slack and meeting notes are read through the agent's own MCP connectors (`claude mcp list`, `[mcp_servers.*]` in `~/.codex/config.toml`). When one is on in Mellow but the agent has no connector for it, the prompt tells the agent to skip it and the agent row says so ("Slack isn't connected in Claude Code, so it was skipped"). Settings → Get updates shows what the agent can see, with how to add a connector.
+   - The prompt also carries Settings → "About you" (`about`) and the suggested tasks the user recently dismissed or renamed (`feedback`), so suggestions get better over time.
 3. Show per-source progress (screen 2). Cancel kills the child process.
-4. On finish: update `last_sync_at` (not when the agent couldn't run), notify if the inbox has items, go to the inbox.
+4. On finish: update `last_sync_at` (not when the agent couldn't run), notify if the inbox has items, and sum up what's waiting in one line ("7 suggestions: 3 waiting on you, 2 finished, 2 new") above a Review in inbox button.
 5. Optional schedule: run on wake / at a set time (Settings).
 
 ### Inbox

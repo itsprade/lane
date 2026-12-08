@@ -6,3 +6,4 @@ export * from "./repos.ts";
 export * from "./agent.ts";
 export * from "./controller.ts";
 export * from "./enrich.ts";
+export * from "./connectors.ts";

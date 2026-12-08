@@ -3,7 +3,7 @@ import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFile
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { AGENTS, APP_NAME, APP_SLUG, assertEnum, MellowError, parsePrUrl, type AgentName, type EngineExtras, type EnvInfo, type SignInTarget, type MellowService, type Task } from "@mellow/core";
-import { PROMPTS, renderPrompt } from "@mellow/prompts";
+import { aboutArg, feedbackArg, PROMPTS, renderPrompt } from "@mellow/prompts";
 import {
   AGENT_BIN,
   AGENT_LABEL,
@@ -20,8 +20,10 @@ import {
   handoffScript,
   resumeScript,
   mcpCommands,
+  agentConnectors,
   agentSignedIn,
   mcpInstalled,
+  type PromptInput,
   scanRepos,
   SyncController,
   terminalCommand,
@@ -157,6 +159,26 @@ export function signInScript(label: string, argv: string[]): string {
   ].join("\n");
 }
 
+/** The headless agent's instructions for one Get updates run: bootstrap on the first run, morning_sync after. */
+export function syncPrompt(lane: MellowService, input: PromptInput): string {
+  const { sources, about_me } = lane.getSettings();
+  const list = formatLeads(input.leads);
+  const extra = { about: aboutArg(about_me), feedback: feedbackArg(lane.recentFeedback(20)) };
+  const body = input.first ? renderPrompt("bootstrap", { days: GITHUB_DAYS, leads: list, ...extra }) : renderPrompt("morning_sync", { since: input.since, leads: list, ...extra });
+  const notes: string[] = [];
+  // Slack / meetings follow Mellow's settings, and only through connectors the agent actually has.
+  const off = [!sources.slack && "Slack", !sources.meetings && "meeting notes"].filter(Boolean) as string[];
+  if (off.length) notes.push(`The user turned off ${off.join(" and ")} in Mellow's settings: skip ${off.length > 1 ? "them" : "it"}.`);
+  const label = AGENT_LABEL[input.agent];
+  const missing = input.missing.map((k) => (k === "slack" ? "Slack" : "meeting notes"));
+  if (missing.length) {
+    notes.push(
+      `${missing.join(" and ")} ${missing.length > 1 ? "aren't" : "isn't"} connected in ${label} (no MCP connector for ${missing.length > 1 ? "them" : "it"}). Skip ${missing.length > 1 ? "them" : "it"}: don't guess or search for other ways in. Say so in your summary.`,
+    );
+  }
+  return notes.length ? `${body}\n\n${notes.join("\n")}` : body;
+}
+
 export function createExtras(lane: MellowService, emit: (event: string, data: unknown) => void, opts: { run?: Runner } = {}): EngineExtras {
   const run = opts.run ?? defaultRunner;
   const bins = () => ({ gh: which("gh"), git: which("git"), claude: which("claude"), codex: which("codex") });
@@ -166,15 +188,8 @@ export function createExtras(lane: MellowService, emit: (event: string, data: un
     run,
     bins,
     emit: (s) => emit("sync", s),
-    prompt: ({ since, first, leads }) => {
-      // Tell the agent which of its own connectors to use: Slack / meetings follow Mellow's settings.
-      const { sources } = lane.getSettings();
-      const skip = [!sources.slack && "Slack", !sources.meetings && "meeting notes"].filter(Boolean) as string[];
-      const note = skip.length ? `\n\nThe user turned off ${skip.join(" and ")} in Mellow's settings: skip ${skip.length > 1 ? "them" : "it"}.` : "";
-      const list = formatLeads(leads);
-      const body = first ? renderPrompt("bootstrap", { days: GITHUB_DAYS, leads: list }) : renderPrompt("morning_sync", { since, leads: list });
-      return body + note;
-    },
+    prompt: (input) => syncPrompt(lane, input),
+    connectors: (agent, bin) => agentConnectors(agent, bin, run),
   });
 
   const enrich = new EnrichRunner({
@@ -392,6 +407,11 @@ export function createExtras(lane: MellowService, emit: (event: string, data: un
     },
 
     mcpCommands: () => mcpCommands(mcpLaunch()),
+
+    async agentConnectors(agent: AgentName) {
+      assertEnum("agent", agent, AGENTS);
+      return agentConnectors(agent, bins()[agent === "codex" ? "codex" : "claude"], run);
+    },
 
     async signIn(target: SignInTarget) {
       assertEnum("target", target, ["claude-code", "codex", "github"] as const);
