@@ -20,7 +20,7 @@ export function SessionItem({ s, task, compact = false }: { s: Session; task?: {
   const [busy, setBusy] = useState(false);
   const [more, setMore] = useState(false);
   const canOpen = s.agent === "claude-code" || s.agent === "codex";
-  const long = (s.summary?.length ?? 0) > (compact ? 140 : 260);
+  const long = (s.summary?.length ?? 0) > (compact ? 140 : 170);
   const open = async () => {
     setBusy(true);
     await openSession(s);
@@ -28,7 +28,7 @@ export function SessionItem({ s, task, compact = false }: { s: Session; task?: {
   };
   const title = s.session_ref ? "Reopen this conversation" : "Open (pick the session from the list)";
   return (
-    <div className={`session-row ${compact ? "compact" : ""}`}>
+    <div className={`session-row ${compact ? "compact" : ""} ${s.ended_at ? "" : "live"}`}>
       <Avatar actor={s.agent} size={compact ? 16 : 18} />
       <div className="session-main">
         {task && (
