@@ -26,7 +26,7 @@ one.
    Slack or meeting context and tasks it belongs to. add_link when it
    belongs to an existing task. For new work, propose_task with a
    plain-words outcome title, a one-sentence reason saying why it's
-   mine with the link as source, goal, links and project(s) (reuse
+   mine with the link as source, goal, links and projects (reuse
    existing names). Never one task per PR. Skip noise and anything
    that isn't mine to act on. Put first what someone is waiting on
    me for, then deadlines, then recent work, and use what I said

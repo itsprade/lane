@@ -362,7 +362,7 @@ Steps:
      a PR title, branch name or ticket ID
    - reason: one plain sentence on why it's mine and why now ("Maya
      asked for it in #billing on Tuesday"), with the link as source
-   - project(s), priority, goal (one line: why it matters), done_when
+   - projects, priority, goal (one line: why it matters), done_when
      when it's stated or clear
    - links: every lead it covers, plus the Slack or meeting link
    - 2-6 subtasks only when the work clearly has steps
@@ -370,7 +370,7 @@ Steps:
 6. Lane: my PR waiting on review -> waiting (waiting_on = reviewer),
    work I'm coding now -> in_progress, a review asked of me ->
    backlog with tag review, everything else -> backlog.
-7. project(s): one or more short names that group the work
+7. projects: one or more short names that group the work
    ("Billing", "Hiring"), like tags. Reuse existing names from
    list_projects when they fit; a new name is created when I approve.
    Leave it empty if nothing fits. Call add_project with
@@ -402,7 +402,7 @@ one.
    Slack or meeting context and tasks it belongs to. add_link when it
    belongs to an existing task. For new work, propose_task with a
    plain-words outcome title, a one-sentence reason saying why it's
-   mine with the link as source, goal, links and project(s) (reuse
+   mine with the link as source, goal, links and projects (reuse
    existing names). Never one task per PR. Skip noise and anything
    that isn't mine to act on. Put first what someone is waiting on
    me for, then deadlines, then recent work, and use what I said
