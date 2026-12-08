@@ -289,10 +289,20 @@ input.detail-title { font-size: 24px; }
 .tr { display: grid; align-items: center; gap: 12px; min-height: 38px; padding: 4px 12px; border-bottom: 1px solid var(--border-1); }
 .tr:last-child { border-bottom: 0; }
 .th { background: var(--surface-1); font-size: 11px; color: var(--text-4); font-weight: 500; min-height: 30px; }
-.projects-table .tr { grid-template-columns: 90px 1fr 1.3fr 1fr 120px 28px; }
 .calls-table .tr { grid-template-columns: 110px 1fr 100px 80px 1fr; }
 .trust-table .tr { grid-template-columns: 1fr auto; }
-.project-form { display: grid; grid-template-columns: 90px 1fr 1.3fr 1fr auto; gap: 8px; align-items: center; }
+.project-form { display: flex; gap: 8px; align-items: center; margin: 14px 0 12px; max-width: 420px; }
+.project-form .input { flex: 1; }
+.proj-list { border: 1px solid var(--border-2); border-radius: var(--r-xl); background: var(--surface-1); overflow: hidden; }
+.proj-item + .proj-item { border-top: 1px solid var(--border-1); }
+.proj-line { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 14px; min-height: 44px; }
+.proj-line .proj-name { flex: 1; min-width: 0; font-weight: 500; }
+.proj-code-toggle { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-3); padding: 3px 8px; border-radius: var(--r-md); }
+.proj-code-toggle:hover { background: var(--hover); color: var(--text-2); }
+.proj-code-toggle svg { transition: transform 140ms ease; }
+.proj-code-toggle.open svg { transform: rotate(90deg); }
+.proj-code { padding: 2px 14px 12px 50px; display: flex; flex-direction: column; gap: 6px; }
+.proj-field { display: grid; grid-template-columns: 60px 1fr; align-items: center; gap: 8px; font-size: 12px; color: var(--text-3); }
 .kv { display: grid; grid-template-columns: 90px 1fr; gap: 4px 12px; margin: 12px 0; color: var(--text-3); }
 .field-block { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
 .agent-sees { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; line-height: 1.5; max-width: 62ch; }
