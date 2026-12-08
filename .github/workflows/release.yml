@@ -97,7 +97,7 @@ jobs:
           tauriScript: bunx tauri
           args: --target universal-apple-darwin
           tagName: ${{ env.TAG }}
-          releaseName: Lane ${{ env.TAG }}
+          releaseName: Mellow ${{ env.TAG }}
           releaseBody: |
             Download `Mellow_*_universal.dmg`. It runs natively on Apple silicon and Intel Macs (macOS 13 or later).
           releaseDraft: true
