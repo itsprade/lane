@@ -71,8 +71,18 @@ export function navigate(path: string) {
   if (window.location.hash !== h) window.location.hash = h;
 }
 
+const VIEW_KEY = "mellow.view";
+/** The last list/board choice, so All tasks and projects open the way you left them. */
+export function savedView(): "list" | "board" {
+  try { return localStorage.getItem(VIEW_KEY) === "board" ? "board" : "list"; } catch { return "list"; }
+}
+export function saveView(v: "list" | "board") {
+  try { localStorage.setItem(VIEW_KEY, v); } catch { /* not saved */ }
+}
+
 export const href = {
+  all: () => (savedView() === "board" ? "#/board" : "#/all"),
   task: (id: string, subtask?: number | null) => `#/task/${id}${subtask ? `/${subtask}` : ""}`,
   lane: (l: Lane) => `#/lane/${l}`,
-  project: (k: string, view: "list" | "board" = "list") => `#/project/${k}${view === "board" ? "/board" : ""}`,
+  project: (k: string, view: "list" | "board" = savedView()) => `#/project/${k}${view === "board" ? "/board" : ""}`,
 };

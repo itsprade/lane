@@ -50,7 +50,7 @@ export function Sidebar({ route }: { route: Route }) {
 
       <div className="sb-group">
         <NavItem to="#/inbox" testId="nav-inbox" active={route.name === "inbox"} icon={<NavIcon kind="inbox" />} label="Inbox" count={counts?.inbox} badge />
-        <NavItem to="#/all" active={route.name === "all" || route.name === "board"} icon={<NavIcon kind="all" />} label="All tasks" count={counts?.all} />
+        <NavItem to={href.all()} active={route.name === "all" || route.name === "board"} icon={<NavIcon kind="all" />} label="All tasks" count={counts?.all} />
         {LANES.map((l) => [
           l === "in_progress" && (
             <NavItem key="this-week" to="#/this-week" testId="nav-this-week" active={route.name === "this_week"} icon={<NavIcon kind="this_week" />} label="This week" count={counts?.this_week} />
