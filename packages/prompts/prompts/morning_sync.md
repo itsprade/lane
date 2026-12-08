@@ -20,8 +20,9 @@ one.
 1. list_tasks for lanes in_progress and waiting, plus done_week.
    Mellow already proposes lane moves for linked PRs (merged, review
    requested, changes requested); only open a PR with gh for detail.
-2. Slack and meetings since {since}: run the slack_sweep and
-   meeting_digest rules, but only for existing tasks and new asks to me.
+2. My connectors since {since}: Slack, email, calendar and meeting
+   notes. Run the slack_sweep and meeting_digest rules, but only for
+   existing tasks and new asks to me.
 3. Turn leads into tasks the bootstrap way: group each lead with the
    Slack or meeting context and tasks it belongs to. add_link when it
    belongs to an existing task. For new work, propose_task with a

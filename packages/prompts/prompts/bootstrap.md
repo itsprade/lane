@@ -14,9 +14,13 @@ Projects: {projects}
 Leads: new work on GitHub and in my repos that isn't in Mellow yet.
 {leads}
 
-Read these next to the leads:
+Read these next to the leads, through my connectors:
 - Slack: DMs, messages that mention me, and messages I wrote with a
   commitment ("I'll", "will do", "on it"), plus threads in {channels}.
+- Email: threads where someone asked me for something or is waiting
+  on my reply.
+- Calendar: meetings in the window and the next week, to see what
+  I'm working toward and who with.
 - Meetings: notes or transcripts from my meeting tool. Only action
   items assigned to me or that I took on.
 
@@ -47,7 +51,7 @@ Steps:
    - links: every lead it covers, plus the Slack or meeting link
    - 2-6 subtasks only when the work clearly has steps
    Then add_context with what Slack or the meeting said.
-6. Lane: my PR waiting on review -> waiting (waiting_on = reviewer),
+6. Status: my PR waiting on review -> waiting (waiting_on = reviewer),
    work I'm coding now -> in_progress, a review asked of me ->
    backlog with tag review, everything else -> backlog.
 7. projects: one or more short names that group the work
