@@ -1,8 +1,8 @@
 name: Release
 
 # Push a tag to build the Mac app for Apple silicon and Intel and draft a GitHub release:
-#   bun run version 0.1.0-beta.1
-#   git commit -am "Release v0.1.0-beta.1" && git tag v0.1.0-beta.1 && git push origin main v0.1.0-beta.1
+#   bun run version 0.1.0-beta.1, merge that through a PR (main is protected), then
+#   git switch main && git pull && git tag v0.1.0-beta.1 && git push origin v0.1.0-beta.1
 # Tags with a suffix (v0.1.0-beta.1) are marked pre-release. The release stays a draft until you publish it.
 #
 # Signing is optional. With no Apple secrets the app is ad-hoc signed: it runs, but testers must

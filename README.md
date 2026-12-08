@@ -90,12 +90,20 @@ bun run inspect
 
 ## Release
 
+`main` is protected: changes land through a pull request once CI (`test`, `rust`, `e2e`) passes. A release is a version bump PR, then a tag on the merged commit.
+
 ```bash
-bun run version 0.1.0-beta.2
+git switch -c release/v0.1.0-beta.2 && bun run version 0.1.0-beta.2
 ```
 
 ```bash
-git commit -am "Release v0.1.0-beta.2" && git tag v0.1.0-beta.2 && git push origin main v0.1.0-beta.2
+git commit -am "Release v0.1.0-beta.2" && git push -u origin HEAD && gh pr create --fill
+```
+
+After the PR merges:
+
+```bash
+git switch main && git pull && git tag v0.1.0-beta.2 && git push origin v0.1.0-beta.2
 ```
 
 The tag starts `.github/workflows/release.yml`. It builds the sidecar and the app for Apple silicon and Intel, and drafts a GitHub release with both DMGs. Tags with a suffix (`-beta.n`, `-rc.n`) are marked pre-release. Review the draft on GitHub and publish it.

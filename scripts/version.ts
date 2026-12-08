@@ -1,6 +1,6 @@
 // Set one version everywhere the app reads it.
 //   bun run version 0.1.0-beta.2
-// Then commit, tag v<version> and push the tag to start a release.
+// Then open a PR with the bump; after it merges, tag v<version> on main and push the tag.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -29,4 +29,9 @@ edit("apps/desktop/src-tauri/Cargo.toml", (s) => s.replace(/^version = "[^"]+"/m
 edit("apps/desktop/src-tauri/Cargo.lock", (s) =>
   s.replace(/(name = "lane-desktop"\nversion = ")[^"]+(")/, `$1${v}$2`),
 );
-console.log(`\nNext:\n  git commit -am "Release v${v}" && git tag v${v} && git push origin main v${v}`);
+console.log(
+  `\nNext (main is protected, so this goes through a PR):\n` +
+    `  git commit -am "Release v${v}" && git push -u origin HEAD && gh pr create --fill\n` +
+    `After it merges:\n` +
+    `  git switch main && git pull && git tag v${v} && git push origin v${v}`,
+);
