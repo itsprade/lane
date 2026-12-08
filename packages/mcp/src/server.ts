@@ -103,8 +103,8 @@ export function createServer(lane: MellowService, opts: { clientOverride?: strin
   // ── Write directly ──
   tool(
     "add_project",
-    "Add a project for a repo you found active work in, before proposing tasks for it. Give github (owner/repo) and/or repo_path. Returns the existing project if the repo is already tracked, so it is safe to call more than once.",
-    { github: z.string().optional().describe("owner/repo"), repo_path: z.string().optional().describe("Absolute path of the local checkout"), name: z.string().optional(), key: z.string().optional().describe("2–10 letters; picked for you if omitted") },
+    "Add a project. A project is just a name that groups tasks: give a name alone, or github (owner/repo) and/or repo_path for a repo you code in. Returns the existing project if the name or repo is already tracked, so it is safe to call more than once. You rarely need this: a project name you pass to propose_task is created when the user approves.",
+    { github: z.string().optional().describe("owner/repo"), repo_path: z.string().optional().describe("Absolute path of the local checkout"), name: z.string().optional().describe("e.g. \"Billing\" or \"Hiring\""), key: z.string().optional().describe("2–10 letters; picked for you if omitted") },
     (a) => lane.ensureProject(a),
   );
   tool(
@@ -150,7 +150,7 @@ export function createServer(lane: MellowService, opts: { clientOverride?: strin
     "Propose a new task for the user to approve. Search first: a link already on a task is rejected.",
     {
       title: z.string().describe("Verb first, < 70 chars"),
-      project: z.string().optional().describe("Project key; omit if unclear (goes to Needs input)"),
+      project: z.string().optional().describe("Project key or a short name, e.g. \"Billing\". A new name becomes a project when approved. Omit if unclear"),
       priority: en("priority", PRIORITIES),
       goal: z.string().optional(),
       done_when: z.string().optional(),

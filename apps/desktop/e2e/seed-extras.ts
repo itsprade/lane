@@ -26,6 +26,11 @@ if (mode === "proposals-only") {
       lane.proposeChange(t.id, { changes: { priority: t.priority === "urgent" ? "low" : "urgent" }, reason: "e2e: bump priority", source: { title: "e2e" }, confidence: "high" }, "claude-code"),
     );
   }
+} else if (mode === "new-task") {
+  // e2e: one suggested task (argv[4]) in a project name (argv[3]) that may not exist yet.
+  attempt("new task", () =>
+    lane.proposeTask({ title: process.argv[4]!, project: process.argv[3] || undefined, priority: "medium", reason: "e2e: from standup", source: { title: "Standup" }, confidence: "high" }, "claude-code"),
+  );
 } else {
   const tray = byTitle("Add menu bar popover with quick add");
   const crash = byTitle("Fix crash when the database is locked on wake");

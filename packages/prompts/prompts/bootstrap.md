@@ -35,5 +35,8 @@ Steps:
 5. Lane: my PR waiting on review -> waiting (waiting_on = reviewer),
    work I'm coding now -> in_progress, a review asked of me ->
    backlog with tag review, everything else -> backlog.
-6. add_project only for a repo where I write code (my PRs or
-   branches), never just because someone asked me for a review.
+6. project is a short name that groups the work ("Billing",
+   "Hiring"), like a tag. Reuse an existing one when it fits; a new
+   name is created when I approve. Leave it empty if nothing fits.
+   Call add_project with github/repo_path only for a repo where I
+   write code, never just because someone asked me for a review.

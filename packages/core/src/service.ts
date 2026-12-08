@@ -229,8 +229,30 @@ export class MellowService {
     return this.db.select().from(projects).where(eq(projects.key, key.toUpperCase())).get();
   }
 
-  createProject(input: { key: string; name: string; repo_path?: string | null; github?: string | null; color?: string; default_priority?: Priority }): ProjectRow {
-    const key = input.key.trim().toUpperCase();
+  /** Finds a project by key or name (case-insensitive). With create, a new name becomes a project. */
+  resolveProject(ref: string | null | undefined, create = false): ProjectRow | undefined {
+    const r = ref?.trim();
+    if (!r) return undefined;
+    const found = this.getProject(r) ?? this.listProjects().find((p) => p.name.toLowerCase() === r.toLowerCase());
+    if (found || !create) return found;
+    return this.createProject({ name: r });
+  }
+
+  /** The stored form of a project reference: the key if it exists, otherwise the name as given. */
+  private projectRef(ref: string | null | undefined): string | null {
+    const r = ref?.trim();
+    if (!r) return null;
+    return this.resolveProject(r)?.key ?? r;
+  }
+
+  private freeKey(key: string | null | undefined): string | null {
+    const k = key?.trim().toUpperCase();
+    return k && /^[A-Z][A-Z0-9]{1,9}$/.test(k) && k !== UNPROJECTED_PREFIX && !this.getProject(k) ? k : null;
+  }
+
+  createProject(input: { key?: string | null; name: string; repo_path?: string | null; github?: string | null; color?: string; default_priority?: Priority }): ProjectRow {
+    if (!input.key?.trim() && !input.name?.trim()) throw new MellowError("A project needs a name");
+    const key = input.key?.trim() ? input.key.trim().toUpperCase() : suggestKey(input.name, new Set(this.listProjects().map((p) => p.key)));
     if (!/^[A-Z][A-Z0-9]{1,9}$/.test(key)) throw new MellowError(`Project key "${input.key}" must be 2–10 letters/digits, starting with a letter (e.g. APP).`);
     if (key === UNPROJECTED_PREFIX) throw new MellowError(`"${UNPROJECTED_PREFIX}" is reserved for tasks without a project.`);
     if (this.getProject(key)) throw new MellowError(`Project ${key} already exists`, "conflict");
@@ -267,7 +289,11 @@ export class MellowService {
   ensureProject(input: { github?: string | null; repo_path?: string | null; name?: string | null; key?: string | null }): { project: ProjectRow; created: boolean } {
     const github = input.github?.trim().replace(/\.git$/, "") || null;
     const repoPath = input.repo_path?.trim().replace(/\/+$/, "") || null;
-    if (!github && !repoPath) throw new MellowError("add_project needs github (owner/repo) or repo_path");
+    if (!github && !repoPath) {
+      if (!input.name?.trim()) throw new MellowError("add_project needs a name (or github / repo_path)");
+      const existing = this.resolveProject(input.name);
+      return existing ? { project: existing, created: false } : { project: this.createProject({ name: input.name, key: this.freeKey(input.key) }), created: true };
+    }
     if (github && !/^[^/\s]+\/[^/\s]+$/.test(github)) throw new MellowError(`github must be "owner/repo", got "${github}"`);
     if (github && !githubOwnerAllowed(github, this.getSettings()))
       throw new MellowError(`${github.split("/")[0]} isn't one of the user's GitHub accounts in Mellow, so Mellow ignores it. Don't add it; the user can allow it in Settings → Get updates.`);
@@ -471,8 +497,8 @@ export class MellowService {
     const title = input.title?.trim();
     if (!title) throw new MellowError("title is required");
     const lane = input.lane ? assertEnum("lane", input.lane, LANES) : "backlog";
-    const projectKey = input.project ? input.project.toUpperCase() : null;
-    const proj = projectKey ? this.getProject(projectKey) : undefined;
+    const proj = this.resolveProject(input.project, true);
+    const projectKey = proj?.key ?? null;
     const priority = input.priority ? assertEnum("priority", input.priority, PRIORITIES) : (proj?.default_priority ?? "none");
     for (const l of input.links ?? []) this.validateLink(l);
     const id = this.tx(() => {
@@ -544,11 +570,7 @@ export class MellowService {
           v = assertEnum("priority", v, PRIORITIES);
           break;
         case "project":
-          if (v) {
-            const p = this.getProject(String(v));
-            if (!p) throw new MellowError(`Unknown project "${v}". Known: ${this.listProjects().map((x) => x.key).join(", ") || "(none)"}`);
-            v = p.key;
-          } else v = null;
+          v = this.resolveProject(v ? String(v) : null, true)?.key ?? null;
           break;
         case "tags":
           v = normalizeTags(v);
@@ -898,8 +920,7 @@ export class MellowService {
       return (input.links ?? []).some((l) => urls.has(l.url)) || p.new_task?.title.toLowerCase() === input.title.trim().toLowerCase();
     });
     if (dupOpen) throw new MellowError(`An open proposal (#${dupOpen.id}) already covers this. Wait for the user to review it.`, "conflict");
-    const project = input.project ? input.project.toUpperCase() : null;
-    const projectKnown = project ? !!this.getProject(project) : false;
+    const project = this.projectRef(input.project);
     const draft: NewTaskDraft = {
       title: input.title.trim(),
       project: project,
@@ -912,8 +933,8 @@ export class MellowService {
       links: input.links ?? [],
       subtasks: input.subtasks ?? [],
     };
-    const bucket: Bucket = !projectKnown || confidence === "low" ? "needs_input" : "approve";
-    const reason = project && !projectKnown ? `${input.reason.trim()} (project ${project} doesn't exist yet: pick one or add it in Settings)` : input.reason.trim();
+    const bucket: Bucket = confidence === "low" ? "needs_input" : "approve";
+    const reason = input.reason.trim();
     const auto = this.getSettings().trust.new_task === "auto" && bucket === "approve";
     const row = this.tx(() =>
       this.db
@@ -946,14 +967,11 @@ export class MellowService {
       if (k === "priority") assertEnum("priority", v, PRIORITIES);
       if (k === "title" && (typeof v !== "string" || !v.trim())) throw new MellowError("title cannot be empty");
       const from = (t as Record<string, unknown>)[k] ?? null;
-      const to = typeof v === "string" ? (k === "project" ? v.toUpperCase() : v.trim()) || null : (v ?? null);
+      const to = typeof v === "string" ? (k === "project" ? this.projectRef(v) : v.trim()) || null : (v ?? null);
       if (JSON.stringify(from) !== JSON.stringify(to)) changes[k] = { from, to };
     }
     if (Object.keys(changes).length === 0) return { proposal: null, applied: false, task: this.getTask(t.id) };
     this.assertNotDismissed("change", t.id, null, [], changes);
-    if (changes.project && changes.project.to && !this.getProject(String(changes.project.to))) {
-      throw new MellowError(`Unknown project "${changes.project.to}". Known: ${this.listProjects().map((x) => x.key).join(", ") || "(none)"}`);
-    }
     // A lane move backed by the task's own linked PR is a "safe" PR-event change.
     const prLinked = !!input.source.url && isPrUrl(input.source.url) && this.db.select().from(links).where(and(eq(links.task_id, t.id), eq(links.url, input.source.url))).get() !== undefined;
     const keys = Object.keys(changes);
@@ -1030,8 +1048,8 @@ export class MellowService {
     this.tx(() => {
       if (patch.new_task && p.new_task) {
         const nt = { ...p.new_task, ...patch.new_task };
-        if (nt.project) nt.project = nt.project.toUpperCase();
-        const bucket: Bucket = nt.project && this.getProject(nt.project) ? (p.confidence === "low" ? "needs_input" : "approve") : "needs_input";
+        nt.project = this.projectRef(nt.project);
+        const bucket: Bucket = p.confidence === "low" ? "needs_input" : "approve";
         this.db.update(proposals).set({ new_task: nt, bucket }).where(eq(proposals.id, id)).run();
       }
       if (patch.changes && p.changes) {
@@ -1053,7 +1071,6 @@ export class MellowService {
       let resultTask: string | null = p.task_id;
       if (p.kind === "new_task") {
         const d = p.new_task!;
-        if (d.project && !this.getProject(d.project)) throw new MellowError(`Pick a project for "${d.title}" first: ${d.project} doesn't exist.`);
         const task = this.createTask({ ...d, next_action: undefined }, p.created_by);
         this.db.insert(context).values({ task_id: task.id, kind: "note", body: p.reason, source: p.source, author: p.created_by, at: this.iso() }).run();
         inverse.push({ op: "delete_task", id: task.id });

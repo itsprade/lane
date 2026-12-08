@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { engine, seedProposals } from "./helpers";
+import { engine, seedNewTask, seedProposals } from "./helpers";
 
 type Task = { id: string; title: string; priority: string };
 
@@ -156,4 +156,27 @@ test("board: dropping on This week plans a task; back to Backlog unplans it", as
   await drag("backlog");
   await expect(page.locator(`.board-col[data-lane="backlog"] .board-card[data-task-id="${t.id}"]`)).toBeVisible();
   await expect.poll(planned).toBe(false);
+});
+
+test("inbox: a suggested task in a project that doesn't exist yet approves and creates it", async ({ page, request }) => {
+  type Project = { key: string; name: string };
+  expect((await engine<Project[]>(request, "listProjects")).some((p) => p.name === "Launch prep")).toBe(false);
+  seedNewTask("Launch prep", "Write the launch checklist");
+  seedNewTask(null, "Reply to the pricing thread");
+
+  await page.goto("/#/inbox");
+  const row = page.locator('[data-testid="inbox-row"]', { hasText: "Write the launch checklist" });
+  await expect(row).toContainText("Launch prep (new)");
+  await row.getByRole("button", { name: "Approve" }).click();
+  await expect(row).toHaveCount(0);
+  await expect.poll(async () => (await engine<Project[]>(request, "listProjects")).find((p) => p.name === "Launch prep")?.key).toBeTruthy();
+
+  const loose = page.locator('[data-testid="inbox-row"]', { hasText: "Reply to the pricing thread" });
+  await loose.getByRole("button", { name: "Approve" }).click();
+  await expect(loose).toHaveCount(0);
+  const tasks = await engine<(Task & { project: string | null })[]>(request, "listTasks", {});
+  expect(tasks.find((t) => t.title === "Reply to the pricing thread")?.project).toBeNull();
+  expect(tasks.find((t) => t.title === "Write the launch checklist")?.project).toBeTruthy();
+  // Keep the backlog short for the board tests that share this database.
+  for (const t of tasks.filter((x) => x.title === "Reply to the pricing thread" || x.title === "Write the launch checklist")) await engine(request, "moveTask", t.id, "done");
 });

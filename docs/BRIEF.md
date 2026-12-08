@@ -238,7 +238,7 @@ Button (primary = gradient + dark text, secondary = border, ghost), Segmented co
 | `description` | markdown | You or agent | |
 | `lane` | enum | proposal | `backlog` `in_progress` `waiting` `done_week` `done` |
 | `priority` | enum | proposal | `urgent` `high` `medium` `low` `none` |
-| `project` | string | proposal | project key |
+| `project` | string | proposal | project key or name; a new name is created on approve |
 | `tags` | string[] | agent | lowercase single words |
 | `subtasks` | Subtask[] | agent | |
 | `links` | Link[] | agent | |
@@ -355,8 +355,11 @@ Steps:
 5. Lane: my PR waiting on review -> waiting (waiting_on = reviewer),
    work I'm coding now -> in_progress, a review asked of me ->
    backlog with tag review, everything else -> backlog.
-6. add_project only for a repo where I write code (my PRs or
-   branches), never just because someone asked me for a review.
+6. project is a short name that groups the work ("Billing",
+   "Hiring"), like a tag. Reuse an existing one when it fits; a new
+   name is created when I approve. Leave it empty if nothing fits.
+   Call add_project with github/repo_path only for a repo where I
+   write code, never just because someone asked me for a review.
 ```
 
 **morning_sync (what "Get updates" runs)**
@@ -457,7 +460,7 @@ set_next_action. Keep each left_off under 60 words.
 
 ### 6.5 Conventions returned by `get_guide`
 **Priority:** `urgent` = someone blocked today / prod broken / due < 24 h · `high` = committed this week, or a review requested of me > 1 day ago · `medium` = planned, no date · `low` = nice to have · `none` = untriaged.
-**Projects:** a task's project is the repo it changes; otherwise the project named by the source; otherwise leave empty → Needs input.
+**Projects:** a project is just a name that groups tasks, like a tag; a folder and GitHub repo are optional. A task's project is the repo it changes; otherwise the project named by the source; otherwise a short new name, or empty. A name that doesn't exist yet never blocks: it becomes a project when the suggestion is approved. Users are never asked to create projects first.
 **Links:** PRs always as links; Slack = message permalink; meetings = recording/notes link with date in title.
 **Context entries:** one fact, < 60 words; `left_off` names last commit, what's half done, next step.
 

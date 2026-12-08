@@ -20,8 +20,13 @@ describe("ids", () => {
     expect(lane.createTask({ title: "Two", project: "app" }).id).toBe("APP-2");
     expect(lane.createTask({ title: "Loose" }).id).toBe("TASK-1");
   });
-  test("unknown project lists known ones", () => {
-    expect(() => lane.createTask({ title: "x", project: "NOPE" })).toThrow(/Unknown project "NOPE". Known: APP/);
+  test("a project is just a name: unknown names are created, names and keys both match", () => {
+    const t = lane.createTask({ title: "x", project: "Design review" });
+    expect(t.project).toBe("DESI");
+    expect(lane.getProject("DESI")?.name).toBe("Design review");
+    expect(lane.createTask({ title: "y", project: "design REVIEW" }).project).toBe("DESI");
+    expect(lane.createTask({ title: "z", project: "app" }).project).toBe("APP");
+    expect(lane.updateTask(t.id, { project: "Hiring" }).project).toBe("HIRI");
   });
 });
 
@@ -35,6 +40,8 @@ describe("ensureProject", () => {
     expect(b.project.repo_path).toBe("/code/mac-app");
     expect(lane.ensureProject({ repo_path: "/code/mac-app" }).project.key).toBe("MACA");
     expect(lane.ensureProject({ repo_path: "/code/task", key: "TASK" }).project.key).not.toBe("TASK");
+    expect(lane.ensureProject({ name: "Hiring" })).toMatchObject({ created: true, project: { name: "Hiring", repo_path: null, github: null } });
+    expect(lane.ensureProject({ name: "hiring" }).created).toBe(false);
     expect(() => lane.ensureProject({})).toThrow(/github/);
     expect(() => lane.updateProject("MACA", { github: "itsprade" })).toThrow(/owner\/repo/);
   });
@@ -118,12 +125,26 @@ describe("proposals", () => {
     expect(r2.applied).toBe(false);
   });
 
-  test("low confidence and unknown project go to needs_input", () => {
-    const a = lane.proposeTask({ title: "X", project: "WEB", priority: "low", reason: "r", source: src, confidence: "high" }, "codex");
-    expect(a.proposal.bucket).toBe("needs_input");
-    expect(() => lane.applyProposal(a.proposal.id)).toThrow(/Pick a project/);
-    lane.editProposal(a.proposal.id, { new_task: { project: "APP" } });
-    expect(lane.getProposal(a.proposal.id).bucket).toBe("approve");
+  test("an unknown project never blocks: it's created when the task is approved", () => {
+    const a = lane.proposeTask({ title: "X", project: "Website", priority: "low", reason: "r", source: src, confidence: "high" }, "codex");
+    expect(a.proposal.bucket).toBe("approve");
+    expect(a.proposal.reason).toBe("r");
+    expect(a.proposal.new_task?.project).toBe("Website");
+    expect(lane.getProject("WEBS")).toBeUndefined();
+    lane.applyProposal(a.proposal.id);
+    expect(lane.getProject("WEBS")?.name).toBe("Website");
+    const b = lane.proposeTask({ title: "Y", project: "app", priority: "low", reason: "r", source: src, confidence: "high" }, "codex");
+    expect(b.proposal.new_task?.project).toBe("APP");
+  });
+
+  test("no project is fine; only low confidence needs input", () => {
+    const a = lane.proposeTask({ title: "No project", priority: "low", reason: "r", source: src, confidence: "high" }, "codex");
+    expect(a.proposal.bucket).toBe("approve");
+    lane.applyProposal(a.proposal.id);
+    const low = lane.proposeTask({ title: "Maybe", priority: "low", reason: "r", source: src, confidence: "low" }, "codex");
+    expect(low.proposal.bucket).toBe("needs_input");
+    lane.editProposal(low.proposal.id, { new_task: { project: "Ops" } });
+    expect(lane.getProposal(low.proposal.id).new_task?.project).toBe("Ops");
   });
 
   test("question → needs_input; answering writes a decision", () => {

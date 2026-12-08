@@ -57,13 +57,13 @@ Open proposals and actionable tasks, grouped by bucket.
 
 ### `add_project`
 
-Add a project for a repo you found active work in, before proposing tasks for it. Give github (owner/repo) and/or repo_path. Returns the existing project if the repo is already tracked, so it is safe to call more than once.
+Add a project. A project is just a name that groups tasks: give a name alone, or github (owner/repo) and/or repo_path for a repo you code in. Returns the existing project if the name or repo is already tracked, so it is safe to call more than once. You rarely need this: a project name you pass to propose_task is created when the user approves.
 
 | Arg | Type | Required | Notes |
 |---|---|---|---|
 | `github` | string |  | owner/repo |
 | `repo_path` | string |  | Absolute path of the local checkout |
-| `name` | string |  |  |
+| `name` | string |  | e.g. "Billing" or "Hiring" |
 | `key` | string |  | 2–10 letters; picked for you if omitted |
 
 ### `add_context`
@@ -118,7 +118,7 @@ Propose a new task for the user to approve. Search first: a link already on a ta
 | Arg | Type | Required | Notes |
 |---|---|---|---|
 | `title` | string | yes | Verb first, < 70 chars |
-| `project` | string |  | Project key; omit if unclear (goes to Needs input) |
+| `project` | string |  | Project key or a short name, e.g. "Billing". A new name becomes a project when approved. Omit if unclear |
 | `priority` | `urgent` \| `high` \| `medium` \| `low` \| `none` | yes |  |
 | `goal` | string |  |  |
 | `done_when` | string |  |  |

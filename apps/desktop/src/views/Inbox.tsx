@@ -20,14 +20,16 @@ import { useQueryClient } from "@tanstack/react-query";
 
 const UNDO_MS = 30_000;
 
-/** A proposal can be approved from the inbox if it's not a question and (for new tasks) has a known project. */
-function approvable(p: Proposal, projects: Project[]) {
-  if (p.kind === "question") return false;
-  if (p.kind === "new_task") return !p.new_task?.project || projects.some((x) => x.key === p.new_task!.project);
-  return true;
+/** Anything but a question can be approved from the inbox. A project the agent named that doesn't exist yet is created on approve. */
+function approvable(p: Proposal) {
+  return p.kind !== "question";
 }
-function needsProject(p: Proposal, projects: Project[]) {
-  return p.kind === "new_task" && !!p.new_task && (!p.new_task.project || !projects.some((x) => x.key === p.new_task!.project));
+/** The project a suggested task will land in: an existing one, or a new name (created on approve). */
+function draftProject(p: Proposal, projects: Project[]): { label: string; isNew: boolean } | null {
+  const ref = p.new_task?.project;
+  if (!ref) return null;
+  const known = projects.find((x) => x.key === ref || x.name.toLowerCase() === ref.toLowerCase());
+  return known ? { label: known.name, isNew: false } : { label: ref, isNew: true };
 }
 
 /**
@@ -121,7 +123,7 @@ export function InboxPage() {
   );
 
   const selectedProposals = useMemo(() => [...selected].map((k) => byKey.get(k)).filter((i): i is Extract<InboxItem, { type: "proposal" }> => i?.type === "proposal").map((i) => i.proposal), [selected, byKey]);
-  const toApprove = selectedProposals.filter((p) => approvable(p, projects));
+  const toApprove = selectedProposals.filter((p) => approvable(p));
 
   const doApprove = async (ids: number[]) => {
     if (!ids.length) return;
@@ -358,7 +360,7 @@ function InboxCard({
   const actor = first.type === "task" ? (first.task.next_action?.set_by ?? (first.bucket === "drifting" ? "mellow" : "me")) : (first.proposal.source?.kind ?? first.proposal.created_by);
   const task = first.type === "task" ? first.task : null;
   const p0 = first.type === "proposal" ? first.proposal : null;
-  const needsProj = p0 ? needsProject(p0, projects) : false;
+  const proj = p0 ? draftProject(p0, projects) : null;
   return (
     <div
       className={`inbox-row ${keys.length === 0 ? "no-select" : ""} ${hasQuestion ? "is-question" : ""} ${sel > 0 ? "selected" : ""} ${focused ? "focused" : ""}`}
@@ -382,7 +384,12 @@ function InboxCard({
             <>
               <Chip tone="new">New</Chip>
               <span className="ir-text">{p0.new_task?.title}</span>
-              {p0.new_task?.project && !needsProj && <span className="muted small">{projects.find((x) => x.key === p0.new_task!.project)?.name ?? p0.new_task.project}</span>}
+              {proj && (
+                <span className="muted small" title={proj.isNew ? "A new project, added when you approve" : undefined}>
+                  {proj.label}
+                  {proj.isNew && " (new)"}
+                </span>
+              )}
             </>
           ) : (
             <a href={href.task(group.taskId!)} className="ir-link">
@@ -404,7 +411,6 @@ function InboxCard({
 
 /** One suggestion inside a card, laid out like on the task page: who + when + actions, the change or question, then why. */
 function ProposalBody({ p, projects, onApprove, onSkip }: { p: Proposal; projects: Project[]; onApprove: (id: number) => void; onSkip: (id: number) => void }) {
-  const needsProj = needsProject(p, projects);
   const who = actorStyle(p.source?.kind === "github" ? "github" : p.created_by).label;
   const reason = p.kind !== "question" && p.reason && p.reason !== p.question ? p.reason : null;
   return (
@@ -418,9 +424,9 @@ function ProposalBody({ p, projects, onApprove, onSkip }: { p: Proposal; project
           <Button size="sm" variant="ghost" onClick={() => onSkip(p.id)}>
             Dismiss
           </Button>
-          {needsProj && <ProjectPicker p={p} projects={projects} />}
+          {p.kind === "new_task" && <ProjectPicker p={p} projects={projects} />}
           {p.kind !== "question" && (
-            <Button size="sm" variant="secondary" disabled={needsProj} onClick={() => onApprove(p.id)} title={needsProj ? "Pick a project first" : undefined}>
+            <Button size="sm" variant="secondary" onClick={() => onApprove(p.id)}>
               Approve
             </Button>
           )}
@@ -452,8 +458,8 @@ function ProjectPicker({ p, projects }: { p: Proposal; projects: Project[] }) {
     <Dropdown
       align="end"
       trigger={({ toggle }) => (
-        <Button size="sm" variant="agent" onClick={toggle} icon={<ChevronDown size={13} />}>
-          {p.new_task?.project ? `${p.new_task.project}?` : "Pick project"}
+        <Button size="sm" variant="ghost" onClick={toggle} icon={<ChevronDown size={13} />}>
+          Project
         </Button>
       )}
     >
@@ -473,7 +479,17 @@ function ProjectPicker({ p, projects }: { p: Proposal; projects: Project[] }) {
                 }
               },
             })),
-            { key: "__new", label: "Add a project…", onSelect: () => navigate("/settings/projects") },
+            {
+              key: "__none",
+              label: "No project",
+              onSelect: async () => {
+                try {
+                  await call("editProposal", p.id, { new_task: { project: null } });
+                } catch (e) {
+                  toastError(e);
+                }
+              },
+            },
           ]}
         />
       )}

@@ -18,7 +18,7 @@ One piece of work = one task, however many places mention it. Before \`propose_t
 ## Projects
 ${projects.length ? projects.map((p) => `- \`${p.key}\` ${p.name}${p.github ? ` · github \`${p.github}\`` : ""}${p.repo_path ? ` · repo \`${p.repo_path}\`` : ""}`).join("\n") : "- (none yet)"}
 
-A task's project is the repo it changes; otherwise the project named by the source; otherwise leave it empty (the proposal lands in Needs input). If the repo has no project yet, call \`add_project\` with its github and/or repo_path and use the key it returns. Don't ask the user to add projects.
+A project is just a name that groups tasks, like a tag. Reuse an existing project (by key or name) when the work fits one; otherwise pass a short new name (e.g. "Billing") and it is created when the user approves; or leave it empty. Never ask the user to create projects. For a repo you code in, \`add_project\` with its github and/or repo_path also remembers where the code is.
 
 ## Enums
 - lane: ${LANES.map((x) => `\`${x}\``).join(" ")}
