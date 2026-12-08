@@ -46,7 +46,7 @@ function ProjectRow({ p }: { p: Project }) {
         <input type="color" className="color-input" value={p.color} onChange={(e) => upd({ color: e.target.value })} aria-label={`${p.name} colour`} />
         <InlineEditable className="proj-name" value={p.name} required onSave={(v) => upd({ name: v })} ariaLabel="name" />
         {code && (
-          <span className="proj-info" title={code} aria-label={`Code: ${code}`}>
+          <span className="proj-info" data-tip={code} aria-label={`Code: ${code}`} tabIndex={0}>
             <Info size={13} />
           </span>
         )}
