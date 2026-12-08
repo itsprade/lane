@@ -385,8 +385,17 @@ function SyncSettings() {
     <div className="settings-section">
       <h2>Get updates</h2>
       <h3>Where to look</h3>
-      {src("github", "GitHub", "Pull requests, reviews and checks")}
+      {src("github", "GitHub", "Your pull requests, reviews asked of you and issues assigned to you, from the last 45 days")}
       {s.sources.github && <GithubAccounts s={s} set={set} />}
+      {s.sources.github && (
+        <div className="setting-row">
+          <div>
+            <div>Include team review requests</div>
+            <div className="muted small">Off: only reviews asked of you by name. On: also reviews sent to any team you're on.</div>
+          </div>
+          <Toggle on={s.github_team_reviews} onChange={(v) => set("github_team_reviews", v)} label="Include team review requests" />
+        </div>
+      )}
       {src("local_repos", "Code on this Mac", "Branches and commits in your project folders")}
       {src("slack", "Slack", "Checked by your agent")}
       {src("meetings", "Meeting notes", "Checked by your agent")}
@@ -394,9 +403,9 @@ function SyncSettings() {
       <div className="setting-row">
         <div>
           <div className="row gap-6">
-            <Sparkle size={11} color="var(--agent-text)" /> Ask {agentLabel(s.default_agent)} to look too
+            <Sparkle size={11} color="var(--agent-text)" /> Let {agentLabel(s.default_agent)} build your tasks
           </div>
-          <div className="muted small">Slower, but also catches Slack and meeting notes.</div>
+          <div className="muted small">It reads what's new next to Slack and meeting notes and writes proper tasks. Off: Lane only updates tasks you already have.</div>
         </div>
         <Toggle on={s.deep_sync} onChange={(v) => set("deep_sync", v)} label="Deep sync" />
       </div>

@@ -218,8 +218,8 @@ Move a task to another lane directly (only when the user asked you to).
 
 Claude Code shows these as `/mcp__lane__<name>`.
 
-- **`bootstrap`**(projects, days, channels) — Build my task list from scratch from git, GitHub, Slack and meetings.
-- **`morning_sync`**(since) — What "Get updates" runs. Sync Lane with everything since the last sync.
+- **`bootstrap`**(projects, days, channels, leads) — Build my task list from scratch from GitHub, git, Slack and meetings.
+- **`morning_sync`**(since, leads) — What "Get updates" runs. Sync Lane with everything since the last sync.
 - **`slack_sweep`**(channels, since) — Turn Slack asks, commitments and decisions into tasks and context.
 - **`meeting_digest`**(meeting) — Pull my action items, decisions and questions out of one meeting.
 - **`git_sweep`**(repos) — Compare local branches and GitHub PRs with Lane.

@@ -14,6 +14,8 @@ test("hand-off prompt carries only the id and skips shared rules", () => {
 test("shared rules are prepended and defaults fill in", () => {
   const s = renderPrompt("bootstrap", {});
   expect(s.startsWith("You are updating Lane")).toBe(true);
-  expect(s).toContain("last 14 days");
+  expect(s).toContain("last 45 days");
+  expect(s).toContain("None given: find them yourself");
+  expect(renderPrompt("morning_sync", { since: "x", leads: "- My PR · acme/app" })).toContain("- My PR · acme/app");
   expect(() => renderPrompt("morning_sync", {})).toThrow(/needs "since"/);
 });

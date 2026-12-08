@@ -129,7 +129,7 @@ Package manager: bun workspaces (or pnpm). Strict TypeScript everywhere.
 |---|---|---|
 | 1 | `Flow-App` | Empty state: connect agent (command + Copy, "Claude Code connected"), choose sources (Local repos, GitHub, Slack, Meeting notes), **Run first sync** |
 | 2 | `Flow-02-Sync` | Get updates running: progress bar, per-source rows (Done / Reading / Next), "Found so far" list with source avatars and target bucket, **Review in inbox** |
-| 3 | `Flow-03-Inbox` | Inbox grouped by bucket with checkboxes; approve-group preselected; bulk bar "N selected · Approve N · Clear"; after approving, green bar "N changes applied · Undo" |
+| 3 | `Flow-03-Inbox` | Inbox grouped by bucket with checkboxes; nothing preselected; bulk bar "N selected · Approve N · Clear"; after approving, green bar "N changes applied · Undo" |
 | 4 | `Flow-04-Lanes` | List view of one lane (In progress): large cards with id, project, priority, subtask count, PR line, and one inline agent suggestion with a single action button |
 | 5 | `Flow-05-Board` | Board view: 5 columns (Backlog, In progress, Waiting, Done this week, Done), compact cards with id, title, project dot, PR/state line |
 | 6 | `Flow-06-Week` | Week view: rows = tasks, 7 day columns, coloured segments for In progress / Waiting / Agent / Merged; today highlighted |
@@ -325,42 +325,68 @@ You are updating Lane, my local task tracker, through the lane MCP server.
 **bootstrap**
 ```text
 Build my task list from scratch for the last {days} days.
-Sources:
-- Local repos: for each project in list_projects, run git in repo_path.
-  Note branches with commits in the window and no merged PR.
-- GitHub (gh CLI): my open PRs, PRs where my review is requested,
-  issues assigned to me, in each project's github repo.
-- Slack: messages that mention me or that I wrote with a commitment
-  ("I'll", "will do", "on it"), plus threads in {channels}.
-- Meetings: transcripts or notes from my meeting tool in the window.
-  Only action items assigned to me.
+Projects: {projects}
+
+Leads: new work on GitHub and in my repos that isn't in Lane yet.
+{leads}
+
+Read these next to the leads:
+- Slack: DMs, messages that mention me, and messages I wrote with a
+  commitment ("I'll", "will do", "on it"), plus threads in {channels}.
+- Meetings: notes or transcripts from my meeting tool. Only action
+  items assigned to me or that I took on.
+
 Steps:
-1. If projects are missing, propose them: key, name, repo_path, github.
-2. Group findings into units of work. One PR = one task. A Slack ask
-   and the PR that answers it = the same task.
-3. For each task: propose_task with title, project, priority, goal,
-   done_when if stated, links, 2-6 subtasks only when the work clearly
-   has steps.
-4. Lane: open PR in review -> waiting, branch with recent commits ->
-   in_progress, merged this week -> done_week, everything else -> backlog.
-5. Where someone else must act, set waiting_on to their name.
+1. Read all leads, Slack and meetings before writing anything.
+2. Group into units of work: one outcome = one task. A Slack ask, the
+   meeting action item and the PR that answers it are one task. A PR
+   and its follow-ups are one task. Not every lead is a task.
+3. Skip bot and dependency PRs, abandoned work, and anything I'm not
+   expected to act on. Work I finished in the window can be a task
+   too: done_week if it finished this week (since Monday), else done.
+4. For each task, propose_task with:
+   - title: the outcome in plain words ("Ship billing export"), not
+     a PR title, branch name or ticket ID
+   - project, priority, goal (one line: why it matters), done_when
+     when it's stated or clear
+   - links: every lead it covers, plus the Slack or meeting link
+   - 2-6 subtasks only when the work clearly has steps
+   Then add_context with what Slack or the meeting said.
+5. Lane: my PR waiting on review -> waiting (waiting_on = reviewer),
+   work I'm coding now -> in_progress, a review asked of me ->
+   backlog with tag review, everything else -> backlog.
+6. add_project only for a repo where I write code (my PRs or
+   branches), never just because someone asked me for a review.
 ```
 
 **morning_sync (what "Get updates" runs)**
 ```text
 Sync Lane with everything that happened since {since}.
+
+Leads: new work on GitHub and in my repos that isn't in Lane yet.
+{leads}
+
 1. list_tasks for lanes in_progress and waiting, plus done_week.
-2. For every task with a PR link, check it with gh: state, reviews, CI.
-   Propose lane changes: review requested -> waiting (waiting_on =
-   reviewer), changes requested -> in_progress, merged -> done_week.
-3. Check each project's repo for new branches and PRs with no task.
-   Propose a task for each (bucket: approve).
+   Lane already proposes lane moves for linked PRs (merged, review
+   requested, changes requested); only open a PR with gh for detail.
+2. Slack and meetings since {since}: run the slack_sweep and
+   meeting_digest rules, but only for existing tasks and new asks to me.
+3. Turn leads into tasks the bootstrap way: group each lead with the
+   Slack or meeting context and tasks it belongs to. add_link when it
+   belongs to an existing task; propose_task with a plain-words
+   outcome title, goal and links when it's new work; skip noise.
+   Never one task per PR by default.
 4. Read my agent sessions since {since} that mention a task ID or ran
    on a task's branch. add_context with what was done and where it
    stopped; tick finished subtasks.
-5. Slack and meetings since {since}: run the slack_sweep and
-   meeting_digest rules, but only for existing tasks and new asks to me.
-6. For each task, set_next_action so it lands in one bucket:
+5. Find finished work: for each task in backlog, in_progress or
+   waiting, look for proof it's done since {since}: its PRs merged,
+   its issue closed, a Slack or meeting note saying it shipped or was
+   handled, or all subtasks ticked. propose_change the lane by when it
+   finished: this week (since Monday) -> done_week, earlier -> done.
+   Use that proof as the source, with the date in the reason. If it's
+   only partly done, add_context instead.
+6. For each task still open, set_next_action so it lands in one bucket:
    approve, needs_input (use ask_question), review, blocked,
    ready_to_hand_off, drifting (no activity in 3 days), fyi.
 ```
@@ -454,10 +480,10 @@ set_next_action. Keep each left_off under 60 words.
 ## 7. Feature specs
 
 ### Get updates
-1. **Fast pass (no AI, < 5 s):** for each project, `gh pr list/view --json` for linked PRs and my PRs, review requests; `git for-each-ref` for recent branches. Produce proposals in `packages/sync` using the same rules as `morning_sync` steps 2–3.
-2. **Deep pass (agent):** spawn the default agent headless with the `morning_sync` prompt, e.g. `claude -p "<prompt>" --allowedTools "mcp__lane__*,Bash(gh:*),Bash(git:*)"` or `codex exec "<prompt>"`, cwd = home. Stream stdout to the sync screen; parse nothing — proposals arrive through MCP.
+1. **Fast pass (no AI, < 5 s):** only things I'm directly involved in, active in the last 45 days: my PRs, reviews asked of me by name (team requests only if Settings → "Include team review requests" is on), issues assigned to me (`gh search … --updated >=<date>`), and recent branches (`git for-each-ref`). It never creates tasks. It proposes lane moves for tasks that already link a PR (merged → done_week, or done if merged before this week; review requested → waiting; changes requested → in_progress), and lists everything new as **leads**. Repos with my PRs or recent commits become projects; a review request never adds one.
+2. **Deep pass (agent):** the agent turns leads into tasks, reading Slack and meetings next to them, grouping what belongs together, and proposing done_week / done for finished work. First run: `bootstrap` over 45 days; later runs: `morning_sync` since `last_sync_at`. Leads are passed in the prompt. With no agent installed or connected, the run says so with a Connect button and creates nothing new. Spawn the default agent headless, e.g. `claude -p "<prompt>" --allowedTools "mcp__lane__*,Bash(gh:*),Bash(git:*)"` or `codex exec "<prompt>"`, cwd = home. Stream stdout to the sync screen; parse nothing — proposals arrive through MCP.
 3. Show per-source progress (screen 2). Cancel kills the child process.
-4. On finish: update `last_sync_at`, notify if the inbox has items, go to the inbox.
+4. On finish: update `last_sync_at` (not when the agent couldn't run), notify if the inbox has items, go to the inbox.
 5. Optional schedule: run on wake / at a set time (Settings).
 
 ### Inbox

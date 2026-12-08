@@ -1,5 +1,5 @@
 // GitHub through the user's own `gh` CLI: fetching + pure mapping rules.
-import { parsePrUrl, type Lane, type PrState } from "@lane/core";
+import { parsePrUrl, startOfWeek, type Lane, type PrState } from "@lane/core";
 import type { Runner } from "./run.ts";
 
 export type GhReviewRequest = { __typename?: string; login?: string; name?: string; slug?: string };
@@ -33,6 +33,7 @@ export type GhSearchPr = {
 
 export const PR_FIELDS = "number,title,url,state,isDraft,reviewDecision,reviewRequests,mergedAt,headRefName,statusCheckRollup,createdAt,updatedAt";
 export const SEARCH_FIELDS = "number,title,url,state,isDraft,createdAt,updatedAt,repository,author";
+export const ISSUE_FIELDS = "number,title,url,state,createdAt,updatedAt,repository,author";
 
 /** Stable key for a PR URL: "owner/repo#N" (lower-case). */
 export function prKey(url: string): string | null {
@@ -66,15 +67,18 @@ export type LaneDecision = { changes: { lane: Lane; waiting_on?: string }; reaso
 
 /**
  * morning_sync step 2 for one task and one of its PRs:
- * merged → done_week, review requested → waiting (waiting_on = reviewers), changes requested → in_progress.
- * Returns null when nothing should change.
+ * merged → done_week (done if it merged before this week), review requested → waiting (waiting_on = reviewers),
+ * changes requested → in_progress. Returns null when nothing should change.
  */
-export function decideLane(task: { lane: Lane; waiting_on: string | null }, pr: GhPr): LaneDecision | null {
+export function decideLane(task: { lane: Lane; waiting_on: string | null }, pr: GhPr, now: Date = new Date()): LaneDecision | null {
   if (task.lane === "done_week" || task.lane === "done") return null;
   const ref = `PR #${pr.number}`;
   const ci = ciSummary(pr);
   const ciNote = ci === "failing" ? " (CI failing)" : "";
-  if (pr.state === "MERGED") return { changes: { lane: "done_week" }, reason: `${ref} was merged${pr.mergedAt ? ` ${pr.mergedAt.slice(0, 10)}` : ""}` };
+  if (pr.state === "MERGED") {
+    const before = !!pr.mergedAt && Date.parse(pr.mergedAt) < startOfWeek(now).getTime();
+    return { changes: { lane: before ? "done" : "done_week" }, reason: `${ref} was merged${pr.mergedAt ? ` ${pr.mergedAt.slice(0, 10)}` : ""}` };
+  }
   if (pr.state !== "OPEN" || pr.isDraft) return null;
   const who = reviewers(pr);
   // Pending review requests win over an old "changes requested": the author re-requested review.
@@ -91,18 +95,18 @@ export function decideLane(task: { lane: Lane; waiting_on: string | null }, pr: 
 }
 
 /** For a task with several PRs: the first open PR with a decision wins, else the latest merged one. */
-export function decideForTask(task: { lane: Lane; waiting_on: string | null }, prs: GhPr[]): { pr: GhPr; decision: LaneDecision } | null {
+export function decideForTask(task: { lane: Lane; waiting_on: string | null }, prs: GhPr[], now: Date = new Date()): { pr: GhPr; decision: LaneDecision } | null {
   const open = prs.filter((p) => p.state === "OPEN");
   if (open.length > 0) {
     for (const pr of open) {
-      const decision = decideLane(task, pr);
+      const decision = decideLane(task, pr, now);
       if (decision) return { pr, decision };
     }
     return null;
   }
   const merged = prs.filter((p) => p.state === "MERGED").sort((a, b) => String(b.mergedAt ?? "").localeCompare(String(a.mergedAt ?? "")));
   if (merged[0]) {
-    const decision = decideLane(task, merged[0]);
+    const decision = decideLane(task, merged[0], now);
     return decision ? { pr: merged[0], decision } : null;
   }
   return null;
@@ -125,11 +129,33 @@ export const fetchMyPrs = (run: Runner, gh: string, repo: string) =>
 
 export const fetchPr = (run: Runner, gh: string, url: string) => ghJson<GhPr>(run, gh, ["pr", "view", url, "--json", PR_FIELDS]);
 
-export const fetchReviewRequests = (run: Runner, gh: string) =>
-  ghJson<GhSearchPr[]>(run, gh, ["search", "prs", "--review-requested=@me", "--state", "open", "--json", SEARCH_FIELDS, "--limit", "50"]);
+/** Search window: only items with activity on or after this date (YYYY-MM-DD). */
+const updatedSince = (since: string) => ["--updated", `>=${since}`];
 
-export const fetchMyOpenPrsAnywhere = (run: Runner, gh: string) =>
-  ghJson<GhSearchPr[]>(run, gh, ["search", "prs", "--author=@me", "--state", "open", "--json", SEARCH_FIELDS, "--limit", "50"]);
+/**
+ * Open PRs whose review is requested of me. By default only requests made to me by name:
+ * `review-requested:@me` also matches every team I'm on, which is mostly noise.
+ */
+export const fetchReviewRequests = (run: Runner, gh: string, opts: { since: string; teams?: boolean }) =>
+  ghJson<GhSearchPr[]>(run, gh, [
+    "search",
+    "prs",
+    ...(opts.teams ? ["--review-requested=@me"] : ["user-review-requested:@me"]),
+    "--state",
+    "open",
+    ...updatedSince(opts.since),
+    "--json",
+    SEARCH_FIELDS,
+    "--limit",
+    "50",
+  ]);
+
+export const fetchMyOpenPrsAnywhere = (run: Runner, gh: string, opts: { since: string }) =>
+  ghJson<GhSearchPr[]>(run, gh, ["search", "prs", "--author=@me", "--state", "open", ...updatedSince(opts.since), "--json", SEARCH_FIELDS, "--limit", "50"]);
+
+/** Open issues assigned to me. Same field set as a PR search result. */
+export const fetchAssignedIssues = (run: Runner, gh: string, opts: { since: string }) =>
+  ghJson<GhSearchPr[]>(run, gh, ["search", "issues", "--assignee=@me", "--state", "open", ...updatedSince(opts.since), "--json", ISSUE_FIELDS, "--limit", "50"]);
 
 /** null when signed in, otherwise a short reason. */
 /** The signed-in GitHub username, or null if gh can't tell. */
