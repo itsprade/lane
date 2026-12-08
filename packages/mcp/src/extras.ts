@@ -2,7 +2,7 @@
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { AGENTS, APP_NAME, APP_SLUG, assertEnum, MellowError, type AgentName, type EngineExtras, type EnvInfo, type SignInTarget, type MellowService } from "@mellow/core";
+import { AGENTS, APP_NAME, APP_SLUG, assertEnum, MellowError, parsePrUrl, type AgentName, type EngineExtras, type EnvInfo, type SignInTarget, type MellowService, type Task } from "@mellow/core";
 import { PROMPTS, renderPrompt } from "@mellow/prompts";
 import {
   AGENT_BIN,
@@ -43,6 +43,24 @@ export function mcpLaunch(): McpLaunch {
 const expandHome = (p: string) => p.replace(/^~(?=\/|$)/, homedir());
 
 /** The task's project folder, if Mellow knows one and it exists on this Mac. */
+/**
+ * Which project's code a task is about. Projects are tags, so this is the first of the task's
+ * projects with a folder on this Mac, else the project whose GitHub repo matches a linked PR,
+ * else the first with a GitHub repo, else the first project.
+ */
+export function codeProjectFor(lane: MellowService, task: Pick<Task, "project" | "projects" | "links">): string | null {
+  const keys = task.projects.map((p) => p.key);
+  const withFolder = keys.find((k) => projectFolder(lane, k));
+  if (withFolder) return withFolder;
+  const all = lane.listProjects();
+  for (const l of task.links ?? []) {
+    const repo = parsePrUrl(l.url)?.repo?.toLowerCase();
+    const p = repo ? all.find((x) => x.github?.toLowerCase() === repo) : undefined;
+    if (p) return p.key;
+  }
+  return keys.find((k) => all.find((x) => x.key === k)?.github) ?? task.project ?? null;
+}
+
 export function projectFolder(lane: MellowService, projectKey: string | null): string | null {
   const own = projectKey ? lane.getProject(projectKey)?.repo_path : null;
   return own && existsSync(own) ? own : null;
@@ -164,8 +182,8 @@ export function createExtras(lane: MellowService, emit: (event: string, data: un
     run,
     bins,
     prompt: (id) =>
-      renderPrompt("enrich_task", { id }) + missingRepoNote(lane, lane.getTask(id).project) + "\n\nWork only on this task. Use the tools you have; skip any source you can't reach.",
-    cwd: (id) => pickHandoffFolder(lane, lane.getTask(id).project).path,
+      renderPrompt("enrich_task", { id }) + missingRepoNote(lane, codeProjectFor(lane, lane.getTask(id))) + "\n\nWork only on this task. Use the tools you have; skip any source you can't reach.",
+    cwd: (id) => pickHandoffFolder(lane, codeProjectFor(lane, lane.getTask(id))).path,
     onChange: () => emit("enrich", enrich.running()),
   });
 
@@ -177,7 +195,7 @@ export function createExtras(lane: MellowService, emit: (event: string, data: un
       if (!st) throw new MellowError(`Subtask ${subtaskId} is not on ${task.id}`, "not_found");
       subtask = `"${st.title}"`;
     }
-    return renderPrompt("work_on_task", { id: task.id, subtask }) + missingRepoNote(lane, task.project);
+    return renderPrompt("work_on_task", { id: task.id, subtask }) + missingRepoNote(lane, codeProjectFor(lane, task));
   };
 
   /** Claude Code goes to the Claude app when that's the chosen place to open agents. */
@@ -272,7 +290,7 @@ export function createExtras(lane: MellowService, emit: (event: string, data: un
     },
 
     handoffFolder(taskId) {
-      return pickHandoffFolder(lane, lane.getTask(taskId).project);
+      return pickHandoffFolder(lane, codeProjectFor(lane, lane.getTask(taskId)));
     },
 
     async continueAfterAnswer(questionId) {
@@ -307,7 +325,7 @@ export function createExtras(lane: MellowService, emit: (event: string, data: un
     async launchHandoff(taskId, agent, subtaskId) {
       assertEnum("agent", agent, AGENTS);
       const task = lane.getTask(taskId);
-      const repo = pickHandoffFolder(lane, task.project).path;
+      const repo = pickHandoffFolder(lane, codeProjectFor(lane, task)).path;
       const bin = which(AGENT_BIN[agent]);
       if (!bin) throw new MellowError(`${AGENT_LABEL[agent]} CLI (${AGENT_BIN[agent]}) not found on PATH. Install it first.`);
       const prompt = handoffPrompt(task.id, subtaskId);
@@ -356,7 +374,7 @@ export function createExtras(lane: MellowService, emit: (event: string, data: un
       if (!agent) throw new MellowError(`${s.agent} sessions can't be reopened from Mellow.`);
       const bin = which(AGENT_BIN[agent]);
       if (!bin) throw new MellowError(`${AGENT_LABEL[agent]} isn't installed on this Mac.`);
-      const cwd = s.cwd ?? pickHandoffFolder(lane, lane.getTask(s.task_id).project).path;
+      const cwd = s.cwd ?? pickHandoffFolder(lane, codeProjectFor(lane, lane.getTask(s.task_id))).path;
       if (!existsSync(cwd)) throw new MellowError(`The folder this ran in is gone: ${cwd}`);
       if (inClaudeApp(agent) && s.session_ref) {
         await resumeInClaudeApp(bin, cwd, s.session_ref);

@@ -33,7 +33,6 @@ export function ProjectForm({ onDone }: { onDone?: () => void }) {
   return (
     <form className="project-form" onSubmit={submit}>
       <input className="input" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} aria-label="Name" />
-      <input className="input mono" placeholder="Code (optional)" value={key} onChange={(e) => setKey(e.target.value.toUpperCase())} aria-label="Key" maxLength={10} style={{ width: 130 }} />
       <input className="input mono" placeholder="Code folder (optional)" value={repo} onChange={(e) => setRepo(e.target.value)} aria-label="Code folder" />
       <input className="input mono" placeholder="GitHub owner/repo (optional)" value={github} onChange={(e) => setGithub(e.target.value)} aria-label="GitHub" />
       <Button variant="primary" size="sm" type="submit" disabled={!name.trim() && !key.trim()}>
@@ -49,10 +48,10 @@ export function ProjectsSettings() {
   return (
     <div className="settings-section">
       <h2>Projects</h2>
-      <p className="muted small">A project is just a name to group tasks. A folder and GitHub repo are optional; the short code starts each task's number, like APP-12, and is picked for you if left empty.</p>
+      <p className="muted small">Projects work like tags: a task can be in several, and you can add one just by typing its name on a task. A code folder and GitHub repo are optional; they tell agents where the code is.</p>
       <div className="table projects-table">
         <div className="tr th">
-          <span>Short code</span>
+          <span />
           <span>Name</span>
           <span>Code folder</span>
           <span>GitHub</span>
@@ -62,8 +61,7 @@ export function ProjectsSettings() {
         {projects.map((p) => (
           <div key={p.key} className="tr">
             <span className="row gap-6">
-              <input type="color" className="color-input" value={p.color} onChange={(e) => upd(p, { color: e.target.value })} aria-label={`${p.key} colour`} />
-              <span className="mono">{p.key}</span>
+              <input type="color" className="color-input" value={p.color} onChange={(e) => upd(p, { color: e.target.value })} aria-label={`${p.name} colour`} />
             </span>
             <InlineEditable value={p.name} required onSave={(v) => upd(p, { name: v })} ariaLabel="name" />
             <InlineEditable className="mono small" value={p.repo_path} placeholder="Choose a folder" onSave={(v) => upd(p, { repo_path: v || null })} ariaLabel="repo path" />
@@ -76,9 +74,9 @@ export function ProjectsSettings() {
               ))}
             </select>
             <IconButton
-              label={`Delete ${p.key}`}
+              label={`Delete ${p.name}`}
               onClick={async () => {
-                if (!window.confirm(`Delete project ${p.key}? Its ${p.open_count} open tasks keep their IDs but lose the project.`)) return;
+                if (!window.confirm(`Delete the project “${p.name}”? Its ${p.open_count} open tasks stay; they just lose this project.`)) return;
                 try {
                   await call("deleteProject", p.key);
                 } catch (e) {

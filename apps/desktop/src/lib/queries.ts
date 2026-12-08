@@ -23,7 +23,7 @@ import { toastError } from "./toast";
 
 export type ListFilter = { lane?: Lane | Lane[]; project?: string; include_done?: boolean };
 export type Counts = { lanes: Record<Lane, number>; inbox: number; inbox_attention: number; all: number; this_week: number };
-export type TaskPatch = Partial<Pick<Task, "title" | "goal" | "done_when" | "description" | "lane" | "priority" | "project" | "tags" | "waiting_on" | "blocked_by">>;
+export type TaskPatch = Partial<Pick<Task, "title" | "goal" | "done_when" | "description" | "lane" | "priority" | "project" | "tags" | "waiting_on" | "blocked_by">> & { projects?: string[] };
 export type SubtaskPatch = Partial<Pick<SubtaskRow, "title" | "done" | "owner" | "notes" | "commit" | "blocks" | "parent_id" | "order">>;
 
 export const qk = {
@@ -92,7 +92,10 @@ function previousFields(qc: QueryClient, id: string, keys: string[]): Record<str
   return Object.keys(out).length === keys.length ? out : null;
 }
 
-function patchTaskEverywhere(qc: QueryClient, id: string, patch: Partial<TaskSummary> & Partial<Task>) {
+function patchTaskEverywhere(qc: QueryClient, id: string, rawPatch: Partial<TaskSummary> & Partial<Task>) {
+  // `projects` is sent as keys/names but stored on tasks as { key, color }: shape it before patching the cache.
+  const sent = (rawPatch as { projects?: unknown[] }).projects;
+  const patch = sent ? { ...rawPatch, projects: sent.map((p) => (typeof p === "string" ? { key: p, color: null } : p)) as TaskSummary["projects"] } : rawPatch;
   qc.setQueryData<Task>(qk.task(id), (t) => (t ? { ...t, ...patch } : t));
   qc.setQueriesData<TaskSummary[]>({ queryKey: ["tasks"] }, (list) => list?.map((t) => (t.id === id ? { ...t, ...patch } : t)));
 }

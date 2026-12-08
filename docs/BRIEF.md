@@ -231,14 +231,14 @@ Button (primary = gradient + dark text, secondary = border, ghost), Segmented co
 **Task**
 | Field | Type | Who writes | Notes |
 |---|---|---|---|
-| `id` | string | Mellow | Project key + number, e.g. `APP-22` |
+| `id` | string | Mellow | One running number, e.g. `M-22` (older tasks keep IDs like `APP-12` / `TASK-3`) |
 | `title` | string | You (agents propose) | Verb first, < 70 chars |
 | `goal` | text | You | 1–3 sentences |
 | `done_when` | text | You | Required before agent hand-off |
 | `description` | markdown | You or agent | |
 | `lane` | enum | proposal | `backlog` `in_progress` `waiting` `done_week` `done` |
 | `priority` | enum | proposal | `urgent` `high` `medium` `low` `none` |
-| `project` | string | proposal | project key or name; a new name is created on approve |
+| `projects` | string[] | proposal | projects work like tags: one or more keys or names; new names are created on approve. `project` (one) is still accepted and mirrors the first |
 | `tags` | string[] | agent | lowercase single words |
 | `subtasks` | Subtask[] | agent | |
 | `links` | Link[] | agent | |
@@ -287,7 +287,7 @@ Every write takes `source` and `reason`. Return the updated object.
 **Propose**
 | Tool | Args | Effect |
 |---|---|---|
-| `propose_task` | `title`, `project`, `priority`, `goal?`, `done_when?`, `links[]`, `subtasks[]`, `lane?`, `reason`, `source`, `confidence` | new-task proposal |
+| `propose_task` | `title`, `projects[]` (or `project`), `priority`, `goal?`, `done_when?`, `links[]`, `subtasks[]`, `lane?`, `reason`, `source`, `confidence` | new-task proposal |
 | `propose_change` | `id`, `changes` (lane, priority, project, title, waiting_on, goal, done_when), `reason`, `source`, `confidence` | change proposal |
 | `ask_question` | `id`, `question`, `options?` | task → Needs input |
 
@@ -460,7 +460,7 @@ set_next_action. Keep each left_off under 60 words.
 
 ### 6.5 Conventions returned by `get_guide`
 **Priority:** `urgent` = someone blocked today / prod broken / due < 24 h · `high` = committed this week, or a review requested of me > 1 day ago · `medium` = planned, no date · `low` = nice to have · `none` = untriaged.
-**Projects:** a project is just a name that groups tasks, like a tag; a folder and GitHub repo are optional. A task's project is the repo it changes; otherwise the project named by the source; otherwise a short new name, or empty. A name that doesn't exist yet never blocks: it becomes a project when the suggestion is approved. Users are never asked to create projects first.
+**Projects:** projects work like tags: a task can be in several, and typing a new name on a task creates one. They don't change task IDs. A project is just a name that groups tasks; a folder and GitHub repo are optional. A task's project is the repo it changes; otherwise the project named by the source; otherwise a short new name, or empty. A name that doesn't exist yet never blocks: it becomes a project when the suggestion is approved. Users are never asked to create projects first.
 **Links:** PRs always as links; Slack = message permalink; meetings = recording/notes link with date in title.
 **Context entries:** one fact, < 60 words; `left_off` names last commit, what's half done, next step.
 
@@ -546,7 +546,7 @@ A suggested new task isn't a task until it's approved, so it has no task page. C
 - App closed: agents can still read/write through `mellow-mcp`; changes show when the app opens.
 
 ## 11. Open questions (ask the owner)
-1. Task IDs per project (`APP-22`, assumed) or one global sequence (`LANE-42`)?
+1. ~~Task IDs per project or one global sequence?~~ Decided: one sequence (`M-42`); projects are tags.
 2. Should Get updates run the deep agent pass every time, or only the fast pass with a separate "Deep update"?
 3. Which Slack and meeting connectors does the owner use (to name them in prompts)?
 4. Read agent transcripts from disk (`~/.claude/projects`, `~/.codex/sessions`) or rely only on `start_session` / `end_session`?

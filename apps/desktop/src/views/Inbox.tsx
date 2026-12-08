@@ -2,7 +2,8 @@
 import type { Bucket, InboxItem, Project, Proposal } from "@mellow/core/types";
 import { Check, ChevronDown, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ProjectDot, Sparkle, StatusIcon, NavIcon } from "../components/icons";
+import { Sparkle, StatusIcon, NavIcon } from "../components/icons";
+import { ProjectsPicker, ProjectTags } from "../components/Projects";
 import { Dropdown, MenuList } from "../components/Menu";
 import { AnswerForm, ChangeList } from "../components/Suggestion";
 import { Avatar, Button, Checkbox, Chip, IconButton } from "../components/ui";
@@ -25,12 +26,11 @@ const UNDO_MS = 30_000;
 function approvable(p: Proposal) {
   return p.kind !== "question";
 }
-/** The project a suggested task will land in: an existing one, or a new name (created on approve). */
-function draftProject(p: Proposal, projects: Project[]): { label: string; isNew: boolean } | null {
-  const ref = p.new_task?.project;
-  if (!ref) return null;
-  const known = projects.find((x) => x.key === ref || x.name.toLowerCase() === ref.toLowerCase());
-  return known ? { label: known.name, isNew: false } : { label: ref, isNew: true };
+/** The projects a suggested task will be in: existing ones, or new names (created on approve). */
+function draftProjects(p: Proposal): string[] {
+  const d = p.new_task;
+  if (!d) return [];
+  return d.projects?.length ? d.projects : d.project ? [d.project] : [];
 }
 
 /**
@@ -361,7 +361,7 @@ function InboxCard({
   const actor = first.type === "task" ? (first.task.next_action?.set_by ?? (first.bucket === "drifting" ? "mellow" : "me")) : (first.proposal.source?.kind ?? first.proposal.created_by);
   const task = first.type === "task" ? first.task : null;
   const p0 = first.type === "proposal" ? first.proposal : null;
-  const proj = p0 ? draftProject(p0, projects) : null;
+  const projRefs = p0 ? draftProjects(p0) : [];
   const [preview, setPreview] = useState(false);
   return (
     <div
@@ -388,12 +388,7 @@ function InboxCard({
               <button type="button" className="ir-link ir-text ir-open" onClick={() => setPreview(true)} title="See the full suggestion" data-testid="suggestion-open">
                 {p0.new_task?.title}
               </button>
-              {proj && (
-                <span className="muted small" title={proj.isNew ? "A new project, added when you approve" : undefined}>
-                  {proj.label}
-                  {proj.isNew && " (new)"}
-                </span>
-              )}
+              {projRefs.length > 0 && <ProjectTags refs={projRefs} max={3} className="muted small" />}
             </>
           ) : (
             <a href={href.task(group.taskId!)} className="ir-link">
@@ -429,7 +424,7 @@ function ProposalBody({ p, projects, onApprove, onSkip }: { p: Proposal; project
           <Button size="sm" variant="ghost" onClick={() => onSkip(p.id)}>
             Dismiss
           </Button>
-          {p.kind === "new_task" && <ProjectPicker p={p} projects={projects} />}
+          {p.kind === "new_task" && <ProjectPicker p={p} />}
           {p.kind !== "question" && (
             <Button size="sm" variant="secondary" onClick={() => onApprove(p.id)}>
               Approve
@@ -458,47 +453,24 @@ function ProposalBody({ p, projects, onApprove, onSkip }: { p: Proposal; project
   );
 }
 
-function ProjectPicker({ p, projects }: { p: Proposal; projects: Project[] }) {
+function ProjectPicker({ p }: { p: Proposal }) {
   return (
-    <Dropdown
+    <ProjectsPicker
       align="end"
+      value={draftProjects(p)}
+      onChange={async (next) => {
+        try {
+          await call("editProposal", p.id, { new_task: { projects: next } });
+        } catch (e) {
+          toastError(e);
+        }
+      }}
       trigger={({ toggle }) => (
         <Button size="sm" variant="ghost" onClick={toggle} icon={<ChevronDown size={13} />}>
-          Project
+          Projects
         </Button>
       )}
-    >
-      {(close) => (
-        <MenuList
-          close={close}
-          items={[
-            ...projects.map((x) => ({
-              key: x.key,
-              label: x.name,
-              icon: <ProjectDot color={x.color} />,
-              onSelect: async () => {
-                try {
-                  await call("editProposal", p.id, { new_task: { project: x.key } });
-                } catch (e) {
-                  toastError(e);
-                }
-              },
-            })),
-            {
-              key: "__none",
-              label: "No project",
-              onSelect: async () => {
-                try {
-                  await call("editProposal", p.id, { new_task: { project: null } });
-                } catch (e) {
-                  toastError(e);
-                }
-              },
-            },
-          ]}
-        />
-      )}
-    </Dropdown>
+    />
   );
 }
 

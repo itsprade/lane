@@ -2,7 +2,8 @@
 import type { Lane, Priority, SubtaskOwner, Task } from "@mellow/core/types";
 import { ChevronDown, GitPullRequest, Plus, Tag, X } from "lucide-react";
 import { useRef, useState } from "react";
-import { PriorityIcon, ProjectDot, StatusIcon } from "../components/icons";
+import { PriorityIcon, StatusIcon } from "../components/icons";
+import { findProject, ProjectsPicker, ProjectTags } from "../components/Projects";
 import { Dropdown, MenuList } from "../components/Menu";
 import { Modal } from "../components/Overlay";
 import { Avatar, Button, Checkbox, KeyHint, Spinner } from "../components/ui";
@@ -26,7 +27,7 @@ export function NewTaskModal({ defaults }: { defaults: { lane?: Lane; project?: 
   const [subDraft, setSubDraft] = useState("");
   const [lane, setLane] = useState<Lane>(defaults.lane && defaults.lane !== "done" ? defaults.lane : "backlog");
   const [priority, setPriority] = useState<Priority | null>(null);
-  const [project, setProject] = useState<string | null>(defaults.project ?? null);
+  const [projectRefs, setProjectRefs] = useState<string[]>(defaults.project ? [defaults.project] : []);
   const [tags, setTags] = useState("");
   const [owner, setOwner] = useState<"me" | "agent">("me");
   const [askAgent, setAskAgent] = useState(false);
@@ -63,7 +64,7 @@ export function NewTaskModal({ defaults }: { defaults: { lane?: Lane; project?: 
     try {
       const task = await call<Task>("createTask", {
         title: t,
-        project,
+        projects: projectRefs,
         lane,
         ...(priority ? { priority } : {}),
         goal: goal.trim() || null,
@@ -93,7 +94,7 @@ export function NewTaskModal({ defaults }: { defaults: { lane?: Lane; project?: 
     }
   };
 
-  const proj = projects.find((p) => p.key === project);
+  const proj = projectRefs[0] ? findProject(projects, projectRefs[0]) : undefined;
   const effPriority: Priority = priority ?? proj?.default_priority ?? "none";
 
   return (
@@ -211,9 +212,15 @@ export function NewTaskModal({ defaults }: { defaults: { lane?: Lane; project?: 
           <Dropdown trigger={({ toggle }) => <button type="button" className="chip-select" onClick={toggle}><PriorityIcon priority={effPriority} /> {PRIORITY_LABELS[effPriority]} <ChevronDown size={12} className="chip-caret" /></button>}>
             {(c) => <MenuList close={c} items={PRIORITIES.map((p) => ({ key: p, label: PRIORITY_LABELS[p], icon: <PriorityIcon priority={p} />, selected: p === effPriority, onSelect: () => setPriority(p) }))} />}
           </Dropdown>
-          <Dropdown trigger={({ toggle }) => <button type="button" className="chip-select" onClick={toggle} data-testid="project-chip">{proj ? <><ProjectDot color={proj.color} /> {proj.name}</> : <span className="muted">No project</span>} <ChevronDown size={12} className="chip-caret" /></button>}>
-            {(c) => <MenuList close={c} items={[...projects.map((p) => ({ key: p.key, label: p.name, icon: <ProjectDot color={p.color} />, selected: p.key === project, onSelect: () => setProject(p.key) })), { key: "none", label: "No project", selected: !project, onSelect: () => setProject(null) }]} />}
-          </Dropdown>
+          <ProjectsPicker
+            value={projectRefs}
+            onChange={setProjectRefs}
+            trigger={({ toggle }) => (
+              <button type="button" className="chip-select" onClick={toggle} data-testid="project-chip">
+                {projectRefs.length ? <ProjectTags refs={projectRefs} /> : <span className="muted">No project</span>} <ChevronDown size={12} className="chip-caret" />
+              </button>
+            )}
+          />
           <Dropdown trigger={({ toggle }) => <button type="button" className="chip-select" onClick={toggle}>{owner === "agent" ? <span className="agent-gradient-text">Agent</span> : <><Avatar actor="me" size={16} /> Me</>} <ChevronDown size={12} className="chip-caret" /></button>}>
             {(c) => <MenuList close={c} items={[{ key: "me", label: "Me", icon: <Avatar actor="me" size={16} />, selected: owner === "me", onSelect: () => setOwner("me") }, { key: "agent", label: "Agent", selected: owner === "agent", onSelect: () => setOwner("agent") }]} />}
           </Dropdown>

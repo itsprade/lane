@@ -17,7 +17,7 @@ type Scope = { kind: "all" } | { kind: "lane"; lane: Lane } | { kind: "project";
 
 function useFiltered(tasks: TaskSummary[] | undefined) {
   const filter = useUi((s) => s.filter);
-  return useMemo(() => (tasks ?? []).filter((t) => (!filter.project || t.project === filter.project) && (!filter.priority || t.priority === filter.priority)), [tasks, filter]);
+  return useMemo(() => (tasks ?? []).filter((t) => (!filter.project || t.projects.some((p) => p.key === filter.project)) && (!filter.priority || t.priority === filter.priority)), [tasks, filter]);
 }
 
 export function TasksPage({ scope, view }: { scope: Scope; view: ViewKind }) {

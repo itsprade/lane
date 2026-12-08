@@ -25,7 +25,7 @@ import {
   type TrustKey,
 } from "./enums.ts";
 import { assertEnum, assertKnownFields, MellowError, notFound } from "./errors.ts";
-import { UNPROJECTED_PREFIX } from "./name.ts";
+import { TASK_PREFIX, UNPROJECTED_PREFIX } from "./name.ts";
 import {
   context,
   links,
@@ -103,7 +103,10 @@ export type Actor = string; // "me" | "claude-code" | "codex" | "lane" | client 
 
 export type CreateTaskInput = {
   title: string;
+  /** One project (legacy, still accepted). Merged with `projects`. */
   project?: string | null;
+  /** Projects are names, like tags: keys or names; new names are created. */
+  projects?: string[];
   priority?: Priority;
   lane?: Lane;
   goal?: string | null;
@@ -124,13 +127,14 @@ export type TaskPatch = Partial<{
   lane: Lane;
   priority: Priority;
   project: string | null;
+  projects: string[];
   tags: string[];
   waiting_on: string | null;
   blocked_by: string[];
   sort_order: number;
 }>;
 
-const TASK_PATCH_FIELDS = ["title", "goal", "done_when", "description", "lane", "priority", "project", "tags", "waiting_on", "blocked_by", "sort_order"] as const;
+const TASK_PATCH_FIELDS = ["title", "goal", "done_when", "description", "lane", "priority", "project", "projects", "tags", "waiting_on", "blocked_by", "sort_order"] as const;
 
 export type ListFilter = { lane?: Lane | Lane[]; project?: string; priority?: Priority; has_pr?: boolean; updated_since?: string; include_done?: boolean };
 
@@ -215,12 +219,9 @@ export class MellowService {
 
   listProjects(): Project[] {
     const rows = this.db.select().from(projects).orderBy(asc(projects.created_at)).all();
-    const counts = this.db
-      .select({ project: tasks.project, n: sql<number>`count(*)` })
-      .from(tasks)
-      .where(sql`${tasks.lane} != 'done'`)
-      .groupBy(tasks.project)
-      .all();
+    const counts = this.db.$client
+      .query("SELECT j.value AS project, count(*) AS n FROM tasks, json_each(tasks.projects) j WHERE tasks.lane != 'done' GROUP BY j.value")
+      .all() as { project: string; n: number }[];
     const m = new Map(counts.map((c) => [c.project, c.n]));
     return rows.map((p) => ({ ...p, open_count: m.get(p.key) ?? 0 }));
   }
@@ -236,6 +237,16 @@ export class MellowService {
     const found = this.getProject(r) ?? this.listProjects().find((p) => p.name.toLowerCase() === r.toLowerCase());
     if (found || !create) return found;
     return this.createProject({ name: r });
+  }
+
+  /** projectRef for a list, without duplicates. */
+  private projectRefs(refs: (string | null | undefined)[]): string[] {
+    const out: string[] = [];
+    for (const r of refs) {
+      const v = this.projectRef(r);
+      if (v && !out.some((x) => x.toLowerCase() === v.toLowerCase())) out.push(v);
+    }
+    return out;
   }
 
   /** The stored form of a project reference: the key if it exists, otherwise the name as given. */
@@ -317,20 +328,33 @@ export class MellowService {
 
   deleteProject(key: string): void {
     this.tx(() => {
-      this.db.delete(projects).where(eq(projects.key, key.toUpperCase())).run();
+      const k = key.toUpperCase();
+      this.db.delete(projects).where(eq(projects.key, k)).run();
+      // Projects are tags: deleting one takes it off its tasks, nothing else.
+      const hit = this.db.select({ id: tasks.id, projects: tasks.projects }).from(tasks).where(sql`exists (select 1 from json_each(${tasks.projects}) j where j.value = ${k})`).all();
+      for (const t of hit) {
+        const next = t.projects.filter((x) => x !== k);
+        this.db.update(tasks).set({ projects: next, project: next[0] ?? null }).where(eq(tasks.id, t.id)).run();
+      }
     });
   }
 
-  private nextId(projectKey: string | null): string {
-    if (projectKey) {
-      const p = this.getProject(projectKey);
-      if (!p) throw new MellowError(`Unknown project "${projectKey}". Known: ${this.listProjects().map((x) => x.key).join(", ") || "(none)"}`);
-      this.db.update(projects).set({ next_number: p.next_number + 1 }).where(eq(projects.key, p.key)).run();
-      return `${p.key}-${p.next_number}`;
+  /** Task IDs are one running number (M-1, M-2…), whatever projects a task is in. Older IDs (APP-12, TASK-3) stay as they are. */
+  private nextId(): string {
+    let n = this.kv<number>("next_number.task") ?? 1;
+    while (this.db.select({ id: tasks.id }).from(tasks).where(eq(tasks.id, `${TASK_PREFIX}-${n}`)).get()) n++;
+    this.setKv("next_number.task", n + 1);
+    return `${TASK_PREFIX}-${n}`;
+  }
+
+  /** Resolves project refs (keys or names; new names are created) into unique keys, in order. */
+  private resolveProjects(refs: (string | null | undefined)[], create = true): string[] {
+    const out: string[] = [];
+    for (const r of refs) {
+      const key = this.resolveProject(r, create)?.key;
+      if (key && !out.includes(key)) out.push(key);
     }
-    const n = this.kv<number>("next_number.unprojected") ?? 1;
-    this.setKv("next_number.unprojected", n + 1);
-    return `${UNPROJECTED_PREFIX}-${n}`;
+    return out;
   }
 
   // ───────────────────────────── tasks: read ─────────────────────────────
@@ -375,6 +399,7 @@ export class MellowService {
         title: t.title,
         project: t.project,
         project_color: t.project ? (projColors.get(t.project) ?? null) : null,
+        projects: t.projects.map((key) => ({ key, color: projColors.get(key) ?? null })),
         lane: t.lane,
         priority: t.priority,
         tags: t.tags,
@@ -418,7 +443,10 @@ export class MellowService {
     } else if (!filter.include_done) {
       conds.push(sql`${tasks.lane} != 'done'`);
     }
-    if (filter.project) conds.push(eq(tasks.project, filter.project.toUpperCase()));
+    if (filter.project) {
+      const key = this.resolveProject(filter.project)?.key ?? filter.project.toUpperCase();
+      conds.push(sql`exists (select 1 from json_each(${tasks.projects}) j where j.value = ${key})`);
+    }
     if (filter.priority) conds.push(eq(tasks.priority, assertEnum("priority", filter.priority, PRIORITIES)));
     if (filter.updated_since) conds.push(sql`${tasks.updated_at} >= ${filter.updated_since}`);
     if (filter.has_pr !== undefined) {
@@ -497,12 +525,13 @@ export class MellowService {
     const title = input.title?.trim();
     if (!title) throw new MellowError("title is required");
     const lane = input.lane ? assertEnum("lane", input.lane, LANES) : "backlog";
-    const proj = this.resolveProject(input.project, true);
-    const projectKey = proj?.key ?? null;
+    const projectKeys = this.resolveProjects([input.project, ...(input.projects ?? [])]);
+    const projectKey = projectKeys[0] ?? null;
+    const proj = projectKey ? this.getProject(projectKey) : undefined;
     const priority = input.priority ? assertEnum("priority", input.priority, PRIORITIES) : (proj?.default_priority ?? "none");
     for (const l of input.links ?? []) this.validateLink(l);
     const id = this.tx(() => {
-      const id = this.nextId(projectKey);
+      const id = this.nextId();
       const ts = this.iso();
       const minOrder = this.db.select({ m: sql<number>`coalesce(min(${tasks.sort_order}), 0)` }).from(tasks).where(eq(tasks.lane, lane)).get()!.m;
       this.db
@@ -510,6 +539,7 @@ export class MellowService {
         .values({
           id,
           project: projectKey,
+          projects: projectKeys,
           title,
           goal: input.goal ?? null,
           done_when: input.done_when ?? null,
@@ -570,8 +600,18 @@ export class MellowService {
           v = assertEnum("priority", v, PRIORITIES);
           break;
         case "project":
-          v = this.resolveProject(v ? String(v) : null, true)?.key ?? null;
-          break;
+        case "projects": {
+          // Setting `project` replaces the list with that one; `projects` sets the whole list.
+          const list = k === "project" ? (v ? [String(v)] : []) : Array.isArray(v) ? v.map(String) : v ? [String(v)] : [];
+          const next = this.resolveProjects(list);
+          if (JSON.stringify(next) !== JSON.stringify(t.projects)) {
+            set.projects = next;
+            inverse.projects = t.projects;
+            set.project = next[0] ?? null;
+            inverse.project = t.project;
+          }
+          continue;
+        }
         case "tags":
           v = normalizeTags(v);
           break;
@@ -700,7 +740,7 @@ export class MellowService {
     const parent = this.row(st.task_id);
     let created!: Task;
     this.tx(() => {
-      created = this.createTask({ title: st.title, project: parent.project, priority: parent.priority, description: st.notes, lane: "backlog" }, actor);
+      created = this.createTask({ title: st.title, projects: parent.projects, priority: parent.priority, description: st.notes, lane: "backlog" }, actor);
       this.db.insert(context).values({ task_id: created.id, kind: "note", body: `Split out of ${parent.id}`, author: actor }).run();
       this.db.insert(context).values({ task_id: parent.id, kind: "note", body: `Subtask "${st.title}" became ${created.id}`, author: actor }).run();
       this.db.delete(subtasks).where(eq(subtasks.id, id)).run();
@@ -889,6 +929,7 @@ export class MellowService {
     input: {
       title: string;
       project?: string | null;
+      projects?: string[];
       priority: Priority;
       goal?: string | null;
       done_when?: string | null;
@@ -920,10 +961,11 @@ export class MellowService {
       return (input.links ?? []).some((l) => urls.has(l.url)) || p.new_task?.title.toLowerCase() === input.title.trim().toLowerCase();
     });
     if (dupOpen) throw new MellowError(`An open proposal (#${dupOpen.id}) already covers this. Wait for the user to review it.`, "conflict");
-    const project = this.projectRef(input.project);
+    const refs = this.projectRefs([input.project, ...(input.projects ?? [])]);
     const draft: NewTaskDraft = {
       title: input.title.trim(),
-      project: project,
+      project: refs[0] ?? null,
+      projects: refs,
       priority,
       goal: input.goal ?? null,
       done_when: input.done_when ?? null,
@@ -967,7 +1009,7 @@ export class MellowService {
       if (k === "priority") assertEnum("priority", v, PRIORITIES);
       if (k === "title" && (typeof v !== "string" || !v.trim())) throw new MellowError("title cannot be empty");
       const from = (t as Record<string, unknown>)[k] ?? null;
-      const to = typeof v === "string" ? (k === "project" ? this.projectRef(v) : v.trim()) || null : (v ?? null);
+      const to = k === "projects" ? this.projectRefs(Array.isArray(v) ? v : [v as string]) : typeof v === "string" ? (k === "project" ? this.projectRef(v) : v.trim()) || null : (v ?? null);
       if (JSON.stringify(from) !== JSON.stringify(to)) changes[k] = { from, to };
     }
     if (Object.keys(changes).length === 0) return { proposal: null, applied: false, task: this.getTask(t.id) };
@@ -1048,7 +1090,10 @@ export class MellowService {
     this.tx(() => {
       if (patch.new_task && p.new_task) {
         const nt = { ...p.new_task, ...patch.new_task };
-        nt.project = this.projectRef(nt.project);
+        // Editing `project` alone replaces the list; `projects` sets it.
+        const list = patch.new_task.projects !== undefined ? patch.new_task.projects : patch.new_task.project !== undefined ? [patch.new_task.project] : (nt.projects ?? [nt.project]);
+        nt.projects = this.projectRefs(list ?? []);
+        nt.project = nt.projects[0] ?? null;
         const bucket: Bucket = p.confidence === "low" ? "needs_input" : "approve";
         this.db.update(proposals).set({ new_task: nt, bucket }).where(eq(proposals.id, id)).run();
       }

@@ -22,7 +22,10 @@ export type SourceRef = { url?: string | null; title?: string | null; kind?: str
 export type FieldChange = { from: unknown; to: unknown };
 export type NewTaskDraft = {
   title: string;
+  /** First of `projects` (kept for older drafts and clients). */
   project: string | null;
+  /** Project keys or new names; new names are created on approve. */
+  projects?: string[];
   priority: Priority;
   goal?: string | null;
   done_when?: string | null;
@@ -56,6 +59,8 @@ export const tasks = sqliteTable(
     lane: text("lane").$type<Lane>().notNull().default("backlog"),
     priority: text("priority").$type<Priority>().notNull().default("none"),
     tags: json<string[]>("tags").notNull().default(sql`'[]'`),
+    /** Every project the task belongs to (keys), like tags. `project` mirrors the first one. */
+    projects: json<string[]>("projects").notNull().default(sql`'[]'`),
     next_action: json<NextAction | null>("next_action"),
     waiting_on: text("waiting_on"),
     blocked_by: json<string[]>("blocked_by").notNull().default(sql`'[]'`),

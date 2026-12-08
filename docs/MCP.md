@@ -12,7 +12,7 @@ Conventions, enums, priority rules and trust levels. Call once at session start.
 
 ### `list_projects`
 
-List projects (key, name, repo_path, github).
+List projects (key, name, repo_path, github). Projects are names that group tasks, like tags; a task can be in several.
 
 ### `list_tasks`
 
@@ -21,7 +21,7 @@ Task summaries. Without lane, returns everything except done.
 | Arg | Type | Required | Notes |
 |---|---|---|---|
 | `lane` | `backlog` \| `in_progress` \| `waiting` \| `done_week` \| `done` \| list of (`backlog` \| `in_progress` \| `waiting` \| `done_week` \| `done`) |  |  |
-| `project` | string |  |  |
+| `project` | string |  | Key or name: tasks in this project (among others) |
 | `priority` | `urgent` \| `high` \| `medium` \| `low` \| `none` |  |  |
 | `has_pr` | boolean |  |  |
 | `updated_since` | string |  | ISO timestamp |
@@ -118,7 +118,8 @@ Propose a new task for the user to approve. Search first: a link already on a ta
 | Arg | Type | Required | Notes |
 |---|---|---|---|
 | `title` | string | yes | Verb first, < 70 chars |
-| `project` | string |  | Project key or a short name, e.g. "Billing". A new name becomes a project when approved. Omit if unclear |
+| `projects` | string[] |  | Projects are names, like tags: one or more existing keys/names or short new names, e.g. ["Billing"]. New names are created when approved. Omit if unclear |
+| `project` | string |  | Same as projects with one name (older clients) |
 | `priority` | `urgent` \| `high` \| `medium` \| `low` \| `none` | yes |  |
 | `goal` | string |  |  |
 | `done_when` | string |  |  |
@@ -132,7 +133,7 @@ Propose a new task for the user to approve. Search first: a link already on a ta
 
 ### `propose_change`
 
-Propose lane, priority, project, title, waiting_on, goal or done_when changes for the user to approve.
+Propose lane, priority, projects, title, waiting_on, goal or done_when changes for the user to approve. projects sets the whole list of project names.
 
 | Arg | Type | Required | Notes |
 |---|---|---|---|
@@ -182,6 +183,7 @@ Create a task directly (only when the user asked you to).
 | Arg | Type | Required | Notes |
 |---|---|---|---|
 | `title` | string | yes |  |
+| `projects` | string[] |  |  |
 | `project` | string |  |  |
 | `priority` | `urgent` \| `high` \| `medium` \| `low` \| `none` |  |  |
 | `lane` | `backlog` \| `in_progress` \| `waiting` \| `done_week` \| `done` |  |  |

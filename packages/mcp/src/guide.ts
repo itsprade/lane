@@ -10,7 +10,7 @@ ${APP_NAME} is the user's local task tracker. You read it and write to it throug
 **Agents propose, the human approves.** Every write needs \`source\` (a link, or a named source) and a one-line \`reason\`. Never invent URLs, PR numbers, people or dates.
 
 ## The task ID is the pointer
-Tasks have ids like \`APP-22\` (project key + number). Tasks without a project use \`TASK-n\`. Prompts carry only the id: call \`get_task\` for the rest.
+Tasks have ids like \`M-22\` (older ones look like \`APP-12\` or \`TASK-3\`). Prompts carry only the id: call \`get_task\` for the rest.
 
 ## Search before create
 One piece of work = one task, however many places mention it. Before \`propose_task\`, call \`search\` with the PR URL, Slack permalink or a key phrase. If a task exists, use \`add_link\` / \`add_context\` on it. \`propose_task\` rejects a link URL that is already on a task.
@@ -18,7 +18,7 @@ One piece of work = one task, however many places mention it. Before \`propose_t
 ## Projects
 ${projects.length ? projects.map((p) => `- \`${p.key}\` ${p.name}${p.github ? ` · github \`${p.github}\`` : ""}${p.repo_path ? ` · repo \`${p.repo_path}\`` : ""}`).join("\n") : "- (none yet)"}
 
-A project is just a name that groups tasks, like a tag. Reuse an existing project (by key or name) when the work fits one; otherwise pass a short new name (e.g. "Billing") and it is created when the user approves; or leave it empty. Never ask the user to create projects. For a repo you code in, \`add_project\` with its github and/or repo_path also remembers where the code is.
+Projects are names that group tasks, like tags, and a task can be in several (\`projects: ["Billing", "Q1 launch"]\`). Reuse existing projects (by key or name) when the work fits; otherwise pass a short new name and it is created when the user approves; or leave it empty. Never ask the user to create projects. For a repo you code in, \`add_project\` with its github and/or repo_path also remembers where the code is.
 
 ## Enums
 - lane: ${LANES.map((x) => `\`${x}\``).join(" ")}

@@ -24,5 +24,10 @@ export const MIGRATIONS: { version: number; name: string; sql: string }[] = [
     "version": 5,
     "name": "0004_pastel_project_colors.sql",
     "sql": "-- Pastel candy palette: move projects still on the old default colours to their new equivalents.\nUPDATE `projects` SET `color` = CASE `color`\n  WHEN '#B48CF2' THEN '#C3AEFF'\n  WHEN '#4EA7FC' THEN '#86C8FF'\n  WHEN '#4CB782' THEN '#86E3B4'\n  WHEN '#E8A23A' THEN '#FFC27A'\n  WHEN '#E0A6D8' THEN '#FF9EC4'\n  WHEN '#9CCBFD' THEN '#8EE3E0'\n  WHEN '#F2994A' THEN '#FFAE9E'\n  WHEN '#7FD8F5' THEN '#D7E58A'\n  ELSE `color` END;\n"
+  },
+  {
+    "version": 6,
+    "name": "0005_projects_as_tags.sql",
+    "sql": "ALTER TABLE `tasks` ADD `projects` text DEFAULT '[]' NOT NULL;--> statement-breakpoint\nUPDATE `tasks` SET `projects` = json_array(`project`) WHERE `project` IS NOT NULL;\n"
   }
 ];

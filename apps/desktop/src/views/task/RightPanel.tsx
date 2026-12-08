@@ -5,7 +5,8 @@ import { CalendarCheck, Square } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { setPlanned } from "../../lib/plan";
 import { useState } from "react";
-import { PriorityIcon, ProjectDot, Sparkle } from "../../components/icons";
+import { PriorityIcon, Sparkle } from "../../components/icons";
+import { ProjectsPicker, ProjectTags } from "../../components/Projects";
 import { Dropdown, MenuList } from "../../components/Menu";
 import { Avatar, Button, IconButton, KeyHint, Segmented } from "../../components/ui";
 import { call } from "../../lib/engine";
@@ -78,7 +79,6 @@ export function RightPanel({ task, priorityOpen, onPriorityOpen }: { task: Task;
   const update = useUpdateTask();
   const projects = useProjects().data ?? [];
   const save = (patch: Parameters<typeof update.mutate>[0]["patch"]) => update.mutate({ id: task.id, patch });
-  const proj = projects.find((p) => p.key === task.project);
 
   return (
     <aside className="right-panel" aria-label="Properties">
@@ -103,32 +103,18 @@ export function RightPanel({ task, priorityOpen, onPriorityOpen }: { task: Task;
           {(close) => <MenuList close={close} items={PRIORITIES.map((p) => ({ key: p, label: PRIORITY_LABELS[p], icon: <PriorityIcon priority={p} />, selected: task.priority === p, onSelect: () => save({ priority: p }) }))} />}
         </Dropdown>
       </Row>
-      <Row label="Project">
-        <Dropdown
+      <Row label="Projects">
+        <ProjectsPicker
           align="end"
-          block
+          value={task.projects.map((p) => p.key)}
+          onChange={(next) => save({ projects: next })}
+          testId="projects-picker"
           trigger={({ toggle }) => (
-            <button type="button" className="prop-value" onClick={toggle}>
-              {proj ? (
-                <>
-                  <ProjectDot color={proj.color} /> {proj.name}
-                </>
-              ) : (
-                <span className="muted">No project</span>
-              )}
+            <button type="button" className="prop-value" onClick={toggle} data-testid="projects-row">
+              {task.projects.length ? <ProjectTags refs={task.projects} max={4} /> : <span className="muted">No project</span>}
             </button>
           )}
-        >
-          {(close) => (
-            <MenuList
-              close={close}
-              items={[
-                ...projects.map((p) => ({ key: p.key, label: p.name, icon: <ProjectDot color={p.color} />, selected: p.key === task.project, onSelect: () => save({ project: p.key }) })),
-                { key: "none", label: "No project", selected: !task.project, onSelect: () => save({ project: null }) },
-              ]}
-            />
-          )}
-        </Dropdown>
+        />
       </Row>
       <Row label="Next action">
         <NextActionPopover task={task} />
