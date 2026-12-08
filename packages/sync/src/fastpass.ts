@@ -2,7 +2,7 @@
 import { pathToFileURL } from "node:url";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
-import { githubOwnerAllowed, LaneError, type LaneService, type Project, type Proposal, type SyncFound, type SyncSourceStatus } from "@lane/core";
+import { githubOwnerAllowed, MellowError, type MellowService, type Project, type Proposal, type SyncFound, type SyncSourceStatus } from "@mellow/core";
 import { decideForTask, fetchAssignedIssues, fetchLogin, fetchMyOpenPrsAnywhere, fetchMyPrs, fetchPr, fetchReviewRequests, ghAuthProblem, prKey, prState, reviewers, type GhPr, type GhSearchPr } from "./github.ts";
 import { branchTitle, hasRecentCommits, readBranches, recentBranches, taskIdsInBranch } from "./git.ts";
 import { scanRepos } from "./repos.ts";
@@ -41,7 +41,7 @@ export type FastPassResult = {
 };
 
 type Ctx = {
-  lane: LaneService;
+  lane: MellowService;
   now: Date;
   found: SyncFound[];
   errors: string[];
@@ -73,10 +73,10 @@ function adoptRepo(ctx: Ctx, input: { github?: string | null; repo_path?: string
   }
 }
 
-const isConflict = (e: unknown) => e instanceof LaneError && e.code === "conflict";
+const isConflict = (e: unknown) => e instanceof MellowError && e.code === "conflict";
 
 /** Task already holding this PR (any lane), via search-before-create. */
-export function taskForPr(lane: LaneService, url: string): string | null {
+export function taskForPr(lane: MellowService, url: string): string | null {
   const key = prKey(url);
   if (!key) return null;
   for (const h of lane.search(url, true)) {
@@ -90,7 +90,7 @@ export function taskForPr(lane: LaneService, url: string): string | null {
 }
 
 /** Task already holding this exact link URL (issues; PRs go through taskForPr). */
-function taskForUrl(lane: LaneService, url: string): string | null {
+function taskForUrl(lane: MellowService, url: string): string | null {
   const want = url.replace(/\/+$/, "").toLowerCase();
   for (const h of lane.search(url, true)) {
     if (h.matched === "link" && lane.getTask(h.id).links.some((l) => l.url.replace(/\/+$/, "").toLowerCase() === want)) return h.id;
@@ -178,7 +178,7 @@ export type Lead = {
   url: string;
   /** "owner/repo" on GitHub, or the folder name for a local-only repo. */
   repo: string;
-  /** Project key when the repo is a Lane project. */
+  /** Project key when the repo is a Mellow project. */
   project: string | null;
   /** Facts in a few words: state, who, age. */
   detail: string;
@@ -419,7 +419,7 @@ async function discoverLocal(ctx: Ctx, opts: FastPassOptions): Promise<string[]>
 
 // ───────────────────────────── entry ─────────────────────────────
 
-export async function fastPass(lane: LaneService, opts: FastPassOptions): Promise<FastPassResult> {
+export async function fastPass(lane: MellowService, opts: FastPassOptions): Promise<FastPassResult> {
   const now = opts.now ?? lane.now();
   const since = new Date(now.getTime() - (opts.githubDays ?? GITHUB_DAYS) * 86_400_000).toISOString();
   const ctx: Ctx = { lane, now, found: [], errors: [], dup: { n: 0 }, onFound: opts.onFound, localByGithub: new Map(), since, leads: [] };

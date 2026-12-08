@@ -1,5 +1,5 @@
 // Get updates running (Flow-02).
-import type { SyncState } from "@lane/core/types";
+import type { SyncState } from "@mellow/core/types";
 import { AlertTriangle, ArrowRight, Check, CircleDot, RefreshCw, X } from "lucide-react";
 import { Avatar, Button, Chip, Empty, ProgressBar, Spinner } from "../components/ui";
 import { startUpdates } from "../lib/actions";
@@ -59,7 +59,7 @@ export function SyncPage() {
         <div className="sync">
           {!started ? (
             <Empty center title="No updates yet" icon={<RefreshCw size={22} />}>
-              Lane checks GitHub and the code on this Mac, then your agent reads Slack and meetings and turns what's new into tasks. Nothing changes until you approve it.
+              Mellow checks GitHub and the code on this Mac, then your agent reads Slack and meetings and turns what's new into tasks. Nothing changes until you approve it.
             </Empty>
           ) : (
             <>

@@ -11,10 +11,10 @@ export async function engine<T = unknown>(request: APIRequestContext, method: st
   return body.result as T;
 }
 
-/** Writes proposals straight through LaneService (the app engine can't create them). */
+/** Writes proposals straight through MellowService (the app engine can't create them). */
 export function seedProposals(projectKey: string) {
   const here = dirname(fileURLToPath(import.meta.url));
-  const r = spawnSync("bun", [join(here, "seed-extras.ts"), "proposals-only", projectKey], { env: { ...process.env, LANE_DB: E2E_DB }, encoding: "utf8" });
+  const r = spawnSync("bun", [join(here, "seed-extras.ts"), "proposals-only", projectKey], { env: { ...process.env, MELLOW_DB: E2E_DB }, encoding: "utf8" });
   if (r.status !== 0) throw new Error(r.stderr || r.stdout);
   return r.stdout;
 }

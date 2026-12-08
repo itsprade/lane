@@ -180,7 +180,7 @@ export const sessions = sqliteTable(
     confirmed: integer("confirmed", { mode: "boolean" }).notNull().default(false),
     /** Folder the agent ran in; resuming must start there. */
     cwd: text("cwd"),
-    /** "handoff" (a Terminal the user watches) or "enrich" (Lane ran it in the background). */
+    /** "handoff" (a Terminal the user watches) or "enrich" (Mellow ran it in the background). */
     kind: text("kind").$type<"handoff" | "enrich">().notNull().default("handoff"),
   },
   (t) => [index("sessions_task_idx").on(t.task_id)],

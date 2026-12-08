@@ -17,7 +17,7 @@ const repoRoot = resolve(here, "../..");
  * The engine is spawned lazily, so `tauri dev` (which also runs Vite) doesn't start a second one.
  */
 function engineBridge(): Plugin {
-  const dbPath = process.env.LANE_DB || resolve(repoRoot, ".dev/lane-dev.db");
+  const dbPath = process.env.MELLOW_DB || resolve(repoRoot, ".dev/lane-dev.db");
   let child: ChildProcess | null = null;
   let buf = "";
   let nextId = 1;
@@ -35,7 +35,7 @@ function engineBridge(): Plugin {
     mkdirSync(dirname(dbPath), { recursive: true });
     const proc = spawn("bun", [resolve(repoRoot, "packages/mcp/src/main.ts"), "engine"], {
       cwd: repoRoot,
-      env: { ...process.env, LANE_DB: dbPath },
+      env: { ...process.env, MELLOW_DB: dbPath },
       stdio: ["pipe", "pipe", "inherit"],
     });
     child = proc;
@@ -127,7 +127,7 @@ function engineBridge(): Plugin {
           return;
         }
         if (url === "/__dev/seed-extras" && req.method === "POST") {
-          const p = spawn("bun", [resolve(here, "e2e/seed-extras.ts")], { cwd: repoRoot, env: { ...process.env, LANE_DB: dbPath } });
+          const p = spawn("bun", [resolve(here, "e2e/seed-extras.ts")], { cwd: repoRoot, env: { ...process.env, MELLOW_DB: dbPath } });
           let out = "";
           p.stdout.on("data", (c) => (out += c));
           p.stderr.on("data", (c) => (out += c));

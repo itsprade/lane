@@ -1,4 +1,4 @@
-import type { Priority, Project } from "@lane/core/types";
+import type { Priority, Project } from "@mellow/core/types";
 import { Trash } from "lucide-react";
 import { useState } from "react";
 import { InlineEditable } from "../../components/InlineEditable";

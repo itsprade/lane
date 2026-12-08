@@ -1,5 +1,5 @@
 // Inbox (Flow-03): buckets, multi-select, bulk approve, 30 s undo.
-import type { Bucket, InboxItem, Project, Proposal } from "@lane/core/types";
+import type { Bucket, InboxItem, Project, Proposal } from "@mellow/core/types";
 import { Check, ChevronDown, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ProjectDot, Sparkle, StatusIcon, NavIcon } from "../components/icons";
@@ -355,7 +355,7 @@ function InboxCard({
   const keys = group.items.filter((i) => i.type === "proposal").map((i) => i.key);
   const sel = keys.filter((k) => selected.has(k)).length;
   const hasQuestion = group.items.some((i) => i.type === "proposal" && i.proposal.kind === "question");
-  const actor = first.type === "task" ? (first.task.next_action?.set_by ?? (first.bucket === "drifting" ? "lane" : "me")) : (first.proposal.source?.kind ?? first.proposal.created_by);
+  const actor = first.type === "task" ? (first.task.next_action?.set_by ?? (first.bucket === "drifting" ? "mellow" : "me")) : (first.proposal.source?.kind ?? first.proposal.created_by);
   const task = first.type === "task" ? first.task : null;
   const p0 = first.type === "proposal" ? first.proposal : null;
   const needsProj = p0 ? needsProject(p0, projects) : false;

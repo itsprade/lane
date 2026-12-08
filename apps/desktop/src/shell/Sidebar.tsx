@@ -1,5 +1,5 @@
 import { Plus, RefreshCw, Search, Settings } from "lucide-react";
-import { LaneMark, NavIcon, StatusIcon } from "../components/icons";
+import { MellowMark, NavIcon, StatusIcon } from "../components/icons";
 import { APP_NAME, LANE_LABELS, LANES, MOD, relativeTime } from "../lib/format";
 import { useNow } from "../lib/hooks";
 import { useHealth } from "../lib/health";
@@ -35,7 +35,7 @@ export function Sidebar({ route }: { route: Route }) {
     <nav className="sidebar" aria-label="Main">
       <div className="titlebar" data-tauri-drag-region />
       <div className="sb-brand">
-        <LaneMark />
+        <MellowMark />
         <span className="sb-name">{APP_NAME}</span>
         <button type="button" className="icon-btn sb-search" aria-label="Search" title={`Search (${MOD}K)`} onClick={() => setUi({ search: true })}>
           <Search size={15} strokeWidth={1.5} />

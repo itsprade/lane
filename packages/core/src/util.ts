@@ -75,7 +75,7 @@ export function cleanOwner(s: string): string {
 }
 
 /**
- * Whether Lane may pull from a GitHub repo ("owner/repo"): your own account plus the owners you allowed.
+ * Whether Mellow may pull from a GitHub repo ("owner/repo"): your own account plus the owners you allowed.
  * Before the first sign-in (login unknown, nothing allowed) there's nothing to go on, so everything is allowed.
  */
 export function githubOwnerAllowed(repo: string, s: { github_login: string | null; github_owners: string[] }): boolean {

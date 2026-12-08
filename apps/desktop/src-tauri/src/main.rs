@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    lane_desktop_lib::run()
+    mellow_desktop_lib::run()
 }

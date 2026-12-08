@@ -1,10 +1,10 @@
 {
-  "name": "@lane/sync",
-  "version": "0.1.0-beta.3",
+  "name": "@mellow/sync",
+  "version": "0.1.0-beta.4",
   "private": true,
   "type": "module",
   "exports": { ".": "./src/index.ts" },
   "dependencies": {
-    "@lane/core": "workspace:*"
+    "@mellow/core": "workspace:*"
   }
 }

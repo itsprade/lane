@@ -1,18 +1,18 @@
 {
-  "name": "@lane/mcp",
-  "version": "0.1.0-beta.3",
+  "name": "@mellow/mcp",
+  "version": "0.1.0-beta.4",
   "private": true,
   "type": "module",
-  "bin": { "lane-mcp": "./src/main.ts" },
+  "bin": { "mellow-mcp": "./src/main.ts" },
   "scripts": {
     "start": "bun src/main.ts",
     "engine": "bun src/main.ts engine",
     "build": "bun scripts/build.ts"
   },
   "dependencies": {
-    "@lane/core": "workspace:*",
-    "@lane/prompts": "workspace:*",
-    "@lane/sync": "workspace:*",
+    "@mellow/core": "workspace:*",
+    "@mellow/prompts": "workspace:*",
+    "@mellow/sync": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.2",
     "zod": "4.6.7"
   }

@@ -1,5 +1,5 @@
 // Embeds drizzle-kit's SQL migrations into a TS module so the compiled
-// lane-mcp binary carries them (no files on disk at runtime).
+// mellow-mcp binary carries them (no files on disk at runtime).
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 

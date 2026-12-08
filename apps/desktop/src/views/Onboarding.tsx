@@ -1,8 +1,8 @@
 // Onboarding: the same three steps as the sidebar's "Finish setup" card (lib/setup.ts).
-import type { AgentName } from "@lane/core/types";
+import type { AgentName } from "@mellow/core/types";
 import { Check, RefreshCw, TriangleAlert } from "lucide-react";
 import { useState } from "react";
-import { LaneMark, Sparkle } from "../components/icons";
+import { MellowMark, Sparkle } from "../components/icons";
 import { Button, CodeBlock, Spinner } from "../components/ui";
 import { startUpdates } from "../lib/actions";
 import { call } from "../lib/engine";
@@ -37,7 +37,7 @@ export function OnboardingPage() {
       <div className="page-body">
         <div className="onboarding">
           <div className="onb-hero">
-            <LaneMark size={40} />
+            <MellowMark size={40} />
             <h1>Welcome to {APP_NAME}</h1>
             <p className="muted">Your tasks and the PRs attached to them, kept up to date by your agents. Everything stays on this Mac.</p>
           </div>

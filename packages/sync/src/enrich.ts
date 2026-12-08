@@ -1,13 +1,13 @@
 // "Enrich" on a task: runs the user's agent headless with the enrich_task prompt, one task at a time.
-// The agent writes through Lane's MCP tools (links, context, subtasks, proposals), so the task page
+// The agent writes through Mellow's MCP tools (links, context, subtasks, proposals), so the task page
 // updates on its own; this only tracks which tasks are being worked on and records failures.
-import type { AgentName, EnrichJob, LaneService } from "@lane/core";
+import type { AgentName, EnrichJob, MellowService } from "@mellow/core";
 import { AGENT_LABEL, agentArgv, codexSessionId, formatAgentLine, mcpInstalled } from "./agent.ts";
 import { bunSpawner, explainAgentFailure, type AgentProcess, type Spawner } from "./controller.ts";
 import type { Runner } from "./run.ts";
 
 export type EnrichDeps = {
-  lane: LaneService;
+  lane: MellowService;
   run: Runner;
   bins: () => { claude: string | null; codex: string | null };
   /** enrich_task prompt for a task id. */
@@ -19,7 +19,7 @@ export type EnrichDeps = {
   onChange?: () => void;
 };
 
-export const ENRICH_ACTOR = "lane";
+export const ENRICH_ACTOR = "mellow";
 
 export class EnrichRunner {
   private jobs = new Map<string, EnrichJob & { child: AgentProcess }>();
@@ -40,7 +40,7 @@ export class EnrichRunner {
     const label = AGENT_LABEL[agent];
     const bin = agent === "claude-code" ? this.deps.bins().claude : this.deps.bins().codex;
     if (!bin) throw new Error(`${label} isn't installed on this Mac.`);
-    if (!(await mcpInstalled(agent, bin, this.deps.run))) throw new Error(`${label} isn't connected to Lane yet. Connect it in Settings.`);
+    if (!(await mcpInstalled(agent, bin, this.deps.run))) throw new Error(`${label} isn't connected to Mellow yet. Connect it in Settings.`);
     const r = await this.deps.run(agent === "claude-code" ? [bin, "--help"] : [bin, "exec", "--help"], { timeoutMs: 10_000 });
     return { bin, help: r.stdout + r.stderr };
   }
@@ -69,7 +69,7 @@ export class EnrichRunner {
     const agent = lane.getSettings().default_agent;
     const { bin, help: helpText } = await this.ready(agent);
     const help = { stdout: helpText, stderr: "" };
-    // A known session id (Claude Code) so the run can be reopened later from Lane.
+    // A known session id (Claude Code) so the run can be reopened later from Mellow.
     const ref = agent === "claude-code" && (help.stdout + help.stderr).includes("--session-id") ? crypto.randomUUID() : null;
     const argv = agentArgv(agent, bin, this.deps.prompt(task.id), help.stdout + help.stderr, ref);
     const cwd = this.deps.cwd(task.id);

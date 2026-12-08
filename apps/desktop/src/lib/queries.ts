@@ -17,7 +17,7 @@ import type {
   SyncState,
   Task,
   TaskSummary,
-} from "@lane/core/types";
+} from "@mellow/core/types";
 import { call } from "./engine";
 import { toastError } from "./toast";
 

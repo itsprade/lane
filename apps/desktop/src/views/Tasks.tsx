@@ -1,5 +1,5 @@
 // All tasks / lane list / board / project views (Flow-04, Flow-05) and the header switch.
-import type { Lane, Proposal, TaskSummary } from "@lane/core/types";
+import type { Lane, Proposal, TaskSummary } from "@mellow/core/types";
 import { useMemo, useState } from "react";
 import { describeProposal, ListCard, type Suggestion, TaskRow } from "../components/Cards";
 import { NavIcon, StatusIcon } from "../components/icons";

@@ -1,8 +1,8 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Lane",
-  "version": "0.1.0-beta.3",
-  "identifier": "dev.lane.app",
+  "productName": "Mellow",
+  "version": "0.1.0-beta.4",
+  "identifier": "dev.mellow.app",
   "build": {
     "beforeDevCommand": "bun run dev",
     "devUrl": "http://localhost:1420",
@@ -15,7 +15,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Lane",
+        "title": "Mellow",
         "url": "index.html",
         "width": 1280,
         "height": 800,
@@ -30,7 +30,7 @@
       },
       {
         "label": "tray",
-        "title": "Lane",
+        "title": "Mellow",
         "url": "index.html#/tray",
         "width": 400,
         "height": 600,
@@ -62,7 +62,7 @@
       "icons/icon.icns",
       "icons/icon.png"
     ],
-    "externalBin": ["binaries/lane-mcp"],
+    "externalBin": ["binaries/mellow-mcp"],
     "macOS": {
       "minimumSystemVersion": "13.0",
       "hardenedRuntime": true,

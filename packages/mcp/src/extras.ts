@@ -2,14 +2,14 @@
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { AGENTS, APP_NAME, APP_SLUG, assertEnum, LaneError, type AgentName, type EngineExtras, type EnvInfo, type LaneService } from "@lane/core";
-import { PROMPTS, renderPrompt } from "@lane/prompts";
+import { AGENTS, APP_NAME, APP_SLUG, assertEnum, MellowError, type AgentName, type EngineExtras, type EnvInfo, type MellowService } from "@mellow/core";
+import { PROMPTS, renderPrompt } from "@mellow/prompts";
 import {
   AGENT_BIN,
   AGENT_LABEL,
   claudeAddArgv,
   codexConfigPath,
-  codexHasLane,
+  codexHasMellow,
   defaultRunner,
   displayCommand,
   EnrichRunner,
@@ -27,12 +27,12 @@ import {
   which,
   type McpLaunch,
   type Runner,
-} from "@lane/sync";
+} from "@mellow/sync";
 
-/** What agents should launch: LANE_MCP_PATH, the compiled binary itself, or `bun main.ts` in dev. */
+/** What agents should launch: MELLOW_MCP_PATH, the compiled binary itself, or `bun main.ts` in dev. */
 export function mcpLaunch(): McpLaunch {
-  const env: Record<string, string> = process.env.LANE_DB ? { LANE_DB: process.env.LANE_DB } : {};
-  if (process.env.LANE_MCP_PATH) return { command: process.env.LANE_MCP_PATH, args: [], env };
+  const env: Record<string, string> = process.env.MELLOW_DB ? { MELLOW_DB: process.env.MELLOW_DB } : {};
+  if (process.env.MELLOW_MCP_PATH) return { command: process.env.MELLOW_MCP_PATH, args: [], env };
   const compiled = import.meta.path.startsWith("/$bunfs") || import.meta.url.includes("$bunfs") || /[/\\]~BUN[/\\]/.test(import.meta.path);
   if (compiled) return { command: process.execPath, args: [], env };
   // Prefer the PATH symlink (e.g. /opt/homebrew/bin/bun) over the versioned Cellar path.
@@ -41,15 +41,15 @@ export function mcpLaunch(): McpLaunch {
 
 const expandHome = (p: string) => p.replace(/^~(?=\/|$)/, homedir());
 
-/** The task's project folder, if Lane knows one and it exists on this Mac. */
-export function projectFolder(lane: LaneService, projectKey: string | null): string | null {
+/** The task's project folder, if Mellow knows one and it exists on this Mac. */
+export function projectFolder(lane: MellowService, projectKey: string | null): string | null {
   const own = projectKey ? lane.getProject(projectKey)?.repo_path : null;
   return own && existsSync(own) ? own : null;
 }
 
-/** Lane's agent home (~/Lane by default), with an up-to-date map of the user's projects. */
-export function agentHome(lane: LaneService): string {
-  const dir = expandHome(lane.getSettings().agent_home || "~/Lane");
+/** Mellow's agent home (~/Mellow by default), with an up-to-date map of the user's projects. */
+export function agentHome(lane: MellowService): string {
+  const dir = expandHome(lane.getSettings().agent_home || "~/Mellow");
   mkdirSync(dir, { recursive: true });
   const map = agentHomeGuide(lane, dir);
   for (const f of ["CLAUDE.md", "AGENTS.md"]) {
@@ -60,7 +60,7 @@ export function agentHome(lane: LaneService): string {
 }
 
 /** Where new clones go: next to the user's other projects when they share a folder, else the agent home. */
-export function cloneFolder(lane: LaneService, home: string): string {
+export function cloneFolder(lane: MellowService, home: string): string {
   const paths = lane
     .listProjects()
     .map((p) => p.repo_path?.replace(/\/+$/, ""))
@@ -75,7 +75,7 @@ export function cloneFolder(lane: LaneService, home: string): string {
 }
 
 /** The instructions file agents read when they start in the agent home. */
-export function agentHomeGuide(lane: LaneService, dir: string): string {
+export function agentHomeGuide(lane: MellowService, dir: string): string {
   const rows = lane.listProjects().map((p) => {
     const where = p.repo_path && existsSync(p.repo_path) ? `\`${p.repo_path}\`` : "not on this Mac yet";
     return `- **${p.name}** (\`${p.key}\`)${p.github ? ` · github \`${p.github}\`` : ""} · ${where}`;
@@ -94,17 +94,17 @@ ${rows.length ? rows.join("\n") : "- (none yet)"}
 `;
 }
 
-/** Where hand-offs and Enrich start: the project's folder, else Lane's agent home. */
-export function pickHandoffFolder(lane: LaneService, projectKey: string | null): { path: string; from: "project" | "home" } {
+/** Where hand-offs and Enrich start: the project's folder, else Mellow's agent home. */
+export function pickHandoffFolder(lane: MellowService, projectKey: string | null): { path: string; from: "project" | "home" } {
   const own = projectFolder(lane, projectKey);
   return own ? { path: own, from: "project" } : { path: agentHome(lane), from: "home" };
 }
 
 /** Extra line for agent prompts when the task's repo isn't on this Mac. */
-export function missingRepoNote(lane: LaneService, projectKey: string | null): string {
+export function missingRepoNote(lane: MellowService, projectKey: string | null): string {
   const p = projectKey ? lane.getProject(projectKey) : null;
   if (!p || projectFolder(lane, p.key) || !p.github) return "";
-  const into = join(cloneFolder(lane, expandHome(lane.getSettings().agent_home || "~/Lane")), p.github.split("/")[1]!);
+  const into = join(cloneFolder(lane, expandHome(lane.getSettings().agent_home || "~/Mellow")), p.github.split("/")[1]!);
   return `\n\n${p.name}'s repo (${p.github}) isn't on this Mac yet. Clone it with \`gh repo clone ${p.github} ${into}\`, then call add_project with github "${p.github}" and repo_path "${into}".`;
 }
 
@@ -121,7 +121,7 @@ function pruneOldScripts(dir: string, maxAgeMs = 7 * 86_400_000) {
   } catch {}
 }
 
-export function createExtras(lane: LaneService, emit: (event: string, data: unknown) => void, opts: { run?: Runner } = {}): EngineExtras {
+export function createExtras(lane: MellowService, emit: (event: string, data: unknown) => void, opts: { run?: Runner } = {}): EngineExtras {
   const run = opts.run ?? defaultRunner;
   const bins = () => ({ gh: which("gh"), git: which("git"), claude: which("claude"), codex: which("codex") });
 
@@ -131,10 +131,10 @@ export function createExtras(lane: LaneService, emit: (event: string, data: unkn
     bins,
     emit: (s) => emit("sync", s),
     prompt: ({ since, first, leads }) => {
-      // Tell the agent which of its own connectors to use: Slack / meetings follow Lane's settings.
+      // Tell the agent which of its own connectors to use: Slack / meetings follow Mellow's settings.
       const { sources } = lane.getSettings();
       const skip = [!sources.slack && "Slack", !sources.meetings && "meeting notes"].filter(Boolean) as string[];
-      const note = skip.length ? `\n\nThe user turned off ${skip.join(" and ")} in Lane's settings: skip ${skip.length > 1 ? "them" : "it"}.` : "";
+      const note = skip.length ? `\n\nThe user turned off ${skip.join(" and ")} in Mellow's settings: skip ${skip.length > 1 ? "them" : "it"}.` : "";
       const list = formatLeads(leads);
       const body = first ? renderPrompt("bootstrap", { days: GITHUB_DAYS, leads: list }) : renderPrompt("morning_sync", { since, leads: list });
       return body + note;
@@ -156,7 +156,7 @@ export function createExtras(lane: LaneService, emit: (event: string, data: unkn
     let subtask: string | undefined;
     if (subtaskId != null) {
       const st = task.subtasks.find((s) => s.id === subtaskId);
-      if (!st) throw new LaneError(`Subtask ${subtaskId} is not on ${task.id}`, "not_found");
+      if (!st) throw new MellowError(`Subtask ${subtaskId} is not on ${task.id}`, "not_found");
       subtask = `"${st.title}"`;
     }
     return renderPrompt("work_on_task", { id: task.id, subtask }) + missingRepoNote(lane, task.project);
@@ -173,14 +173,14 @@ export function createExtras(lane: LaneService, emit: (event: string, data: unkn
   /** Opens an existing Claude Code conversation in the Claude app (`claude --desktop --resume <id>`). */
   const resumeInClaudeApp = async (bin: string, cwd: string, ref: string) => {
     const r = await run([bin, "--desktop", "--resume", ref], { cwd, timeoutMs: 30_000 });
-    if (r.code !== 0) throw new LaneError(`Couldn't open the session in the Claude app: ${(r.stderr || r.stdout).trim() || `exit ${r.code}`}`);
+    if (r.code !== 0) throw new MellowError(`Couldn't open the session in the Claude app: ${(r.stderr || r.stdout).trim() || `exit ${r.code}`}`);
   };
 
   /** Starts a new Code session in the Claude app, in this folder, with the prompt filled in (you press Send). */
   const newInClaudeApp = async (folder: string, prompt: string): Promise<string> => {
     const url = `claude://code/new?${new URLSearchParams({ folder, q: prompt })}`;
     const r = await run(["/usr/bin/open", url], { timeoutMs: 15_000 });
-    if (r.code !== 0) throw new LaneError(`Couldn't open the Claude app: ${(r.stderr || r.stdout).trim() || `exit ${r.code}`}`);
+    if (r.code !== 0) throw new MellowError(`Couldn't open the Claude app: ${(r.stderr || r.stdout).trim() || `exit ${r.code}`}`);
     return url;
   };
 
@@ -194,7 +194,7 @@ export function createExtras(lane: LaneService, emit: (event: string, data: unkn
     chmodSync(script_path, 0o755);
     const command = terminalCommand(lane.getSettings().terminal_template, script_path);
     const r = await run(["/bin/sh", "-c", command], { timeoutMs: 15_000 });
-    if (r.code !== 0) throw new LaneError(`Couldn't open the terminal (${command}): ${(r.stderr || r.stdout).trim() || `exit ${r.code}`}`);
+    if (r.code !== 0) throw new MellowError(`Couldn't open the terminal (${command}): ${(r.stderr || r.stdout).trim() || `exit ${r.code}`}`);
     return { script_path, command };
   };
 
@@ -213,7 +213,7 @@ export function createExtras(lane: LaneService, emit: (event: string, data: unkn
         gh: b.gh,
         gh_user: ghUser,
         git: b.git,
-        lane_mcp_path: displayCommand(launch),
+        mellow_mcp_path: displayCommand(launch),
         mcp_installed: { "claude-code": claudeMcp, codex: codexMcp },
         db_path: lane.db.$client.filename,
       };
@@ -288,7 +288,7 @@ export function createExtras(lane: LaneService, emit: (event: string, data: unkn
       const task = lane.getTask(taskId);
       const repo = pickHandoffFolder(lane, task.project).path;
       const bin = which(AGENT_BIN[agent]);
-      if (!bin) throw new LaneError(`${AGENT_LABEL[agent]} CLI (${AGENT_BIN[agent]}) not found on PATH. Install it first.`);
+      if (!bin) throw new MellowError(`${AGENT_LABEL[agent]} CLI (${AGENT_BIN[agent]}) not found on PATH. Install it first.`);
       const prompt = handoffPrompt(task.id, subtaskId);
       // Same task, same agent: carry on its last conversation so it keeps everything it already learned.
       const prev = lane.lastResumableSession(task.id, agent, subtaskId ?? null);
@@ -300,7 +300,7 @@ export function createExtras(lane: LaneService, emit: (event: string, data: unkn
           lane.resumeSession(prev!.id);
           return { session_id: prev!.id, prompt, script_path: "", command: `claude --desktop --resume ${prev!.session_ref}`, resumed: true, in_app: true, copied: true };
         }
-        // A new app session: Lane can't choose its id, so its follow-ups come back as notes.
+        // A new app session: Mellow can't choose its id, so its follow-ups come back as notes.
         const command = await newInClaudeApp(repo, prompt);
         const session_id = lane.handoffSession(task.id, agent, subtaskId ?? null, { cwd: repo, kind: "handoff" });
         return { session_id, prompt, script_path: "", command, in_app: true };
@@ -314,7 +314,7 @@ export function createExtras(lane: LaneService, emit: (event: string, data: unkn
       mkdirSync(dir, { recursive: true });
       pruneOldScripts(dir);
       const script_path = join(dir, `${task.id}-${Date.now()}.command`);
-      // Start Claude Code with a session id Lane knows, so "Open" can resume this exact conversation later.
+      // Start Claude Code with a session id Mellow knows, so "Open" can resume this exact conversation later.
       let ref: string | null = null;
       if (agent === "claude-code") {
         const help = await run([bin, "--help"], { timeoutMs: 10_000 }).catch(() => null);
@@ -324,7 +324,7 @@ export function createExtras(lane: LaneService, emit: (event: string, data: unkn
       chmodSync(script_path, 0o755);
       const command = terminalCommand(lane.getSettings().terminal_template, script_path);
       const r = await run(["/bin/sh", "-c", command], { timeoutMs: 15_000 });
-      if (r.code !== 0) throw new LaneError(`Couldn't open the terminal (${command}): ${(r.stderr || r.stdout).trim() || `exit ${r.code}`}`);
+      if (r.code !== 0) throw new MellowError(`Couldn't open the terminal (${command}): ${(r.stderr || r.stdout).trim() || `exit ${r.code}`}`);
       const session_id = lane.handoffSession(task.id, agent, subtaskId ?? null, { session_ref: ref, cwd: repo, kind: "handoff" });
       return { session_id, prompt, script_path, command };
     },
@@ -332,11 +332,11 @@ export function createExtras(lane: LaneService, emit: (event: string, data: unkn
     async openSession(sessionId) {
       const s = lane.getSession(sessionId);
       const agent = (AGENTS as readonly string[]).includes(s.agent) ? (s.agent as AgentName) : null;
-      if (!agent) throw new LaneError(`${s.agent} sessions can't be reopened from Lane.`);
+      if (!agent) throw new MellowError(`${s.agent} sessions can't be reopened from Mellow.`);
       const bin = which(AGENT_BIN[agent]);
-      if (!bin) throw new LaneError(`${AGENT_LABEL[agent]} isn't installed on this Mac.`);
+      if (!bin) throw new MellowError(`${AGENT_LABEL[agent]} isn't installed on this Mac.`);
       const cwd = s.cwd ?? pickHandoffFolder(lane, lane.getTask(s.task_id).project).path;
-      if (!existsSync(cwd)) throw new LaneError(`The folder this ran in is gone: ${cwd}`);
+      if (!existsSync(cwd)) throw new MellowError(`The folder this ran in is gone: ${cwd}`);
       if (inClaudeApp(agent) && s.session_ref) {
         await resumeInClaudeApp(bin, cwd, s.session_ref);
         return { exact: true };
@@ -348,7 +348,7 @@ export function createExtras(lane: LaneService, emit: (event: string, data: unkn
       chmodSync(script_path, 0o755);
       const command = terminalCommand(lane.getSettings().terminal_template, script_path);
       const r = await run(["/bin/sh", "-c", command], { timeoutMs: 15_000 });
-      if (r.code !== 0) throw new LaneError(`Couldn't open the terminal (${command}): ${(r.stderr || r.stdout).trim() || `exit ${r.code}`}`);
+      if (r.code !== 0) throw new MellowError(`Couldn't open the terminal (${command}): ${(r.stderr || r.stdout).trim() || `exit ${r.code}`}`);
       return { exact: !!s.session_ref };
     },
 
@@ -359,8 +359,11 @@ export function createExtras(lane: LaneService, emit: (event: string, data: unkn
       const launch = mcpLaunch();
       if (agent === "codex") {
         const p = codexConfigPath();
-        const cur = existsSync(p) ? readFileSync(p, "utf8") : "";
-        if (codexHasLane(cur)) return { ok: true, output: `${p} already has [mcp_servers.lane]` };
+        let cur = existsSync(p) ? readFileSync(p, "utf8") : "";
+        // Before the rename to Mellow the server was [mcp_servers.lane]; it points at an app that's gone.
+        const legacy = dropCodexServer(cur, "lane");
+        if (legacy !== cur) writeFileSync(p, (cur = legacy));
+        if (codexHasMellow(cur)) return { ok: true, output: `${p} already has [mcp_servers.mellow]` };
         mkdirSync(dirname(p), { recursive: true });
         const block = mcpCommands(launch).codex_toml;
         appendFileSync(p, `${cur && !cur.endsWith("\n") ? "\n" : ""}${cur ? "\n" : ""}${block}\n`);
@@ -368,6 +371,8 @@ export function createExtras(lane: LaneService, emit: (event: string, data: unkn
       }
       const claude = which("claude");
       if (!claude) return { ok: false, output: "Claude Code CLI (claude) not found on PATH. Install it, then try again." };
+      // Before the rename to Mellow the server was "lane"; it points at an app that's gone. Ignore "not found".
+      await run([claude, "mcp", "remove", "lane", "--scope", "user"], { timeoutMs: 30_000 }).catch(() => null);
       let r = await run(claudeAddArgv(claude, launch), { timeoutMs: 30_000 });
       let out = `${r.stdout}${r.stderr}`.trim();
       if (r.code !== 0 && /already exists/i.test(out)) {
@@ -379,4 +384,18 @@ export function createExtras(lane: LaneService, emit: (event: string, data: unkn
       return { ok: r.code === 0, output: out || (r.code === 0 ? "Registered" : `claude exited with code ${r.code}`) };
     },
   };
+}
+
+/** A Codex config.toml without the `[mcp_servers.<name>]` table (header up to the next table). */
+export function dropCodexServer(toml: string, name: string): string {
+  // Also its sub-tables, e.g. [mcp_servers.lane.env].
+  const head = new RegExp(`^\\s*\\[\\s*mcp_servers\\.(?:${name}|"${name}"|'${name}')(?:\\.[^\\]]+)?\\s*\\]\\s*$`);
+  const out: string[] = [];
+  let skipping = false;
+  for (const line of toml.split("\n")) {
+    if (head.test(line)) skipping = true;
+    else if (skipping && /^\s*\[/.test(line)) skipping = false;
+    if (!skipping) out.push(line);
+  }
+  return out.join("\n").replace(/\n{3,}/g, "\n\n");
 }

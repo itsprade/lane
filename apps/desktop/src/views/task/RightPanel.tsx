@@ -1,6 +1,6 @@
 // Right panel (280 px): Status, Priority, Project, Next action, Waiting on, Tags, Created; Agent sessions.
 import { SessionItem } from "../../components/SessionRow";
-import type { NextActionOwner, Task } from "@lane/core/types";
+import type { NextActionOwner, Task } from "@mellow/core/types";
 import { CalendarCheck, Square } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { setPlanned } from "../../lib/plan";

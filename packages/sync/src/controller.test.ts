@@ -1,14 +1,14 @@
 import { beforeEach, expect, test } from "bun:test";
-import { LaneService, openDb, type SyncState } from "@lane/core";
+import { MellowService, openDb, type SyncState } from "@mellow/core";
 import { SyncController, type AgentProcess, type SyncDeps } from "./controller.ts";
 import type { Runner } from "./run.ts";
 
 const NOW = new Date("2026-12-08T09:00:00Z");
-let lane: LaneService;
+let lane: MellowService;
 let events: SyncState[];
 
 beforeEach(() => {
-  lane = new LaneService(openDb(":memory:"), { now: () => NOW });
+  lane = new MellowService(openDb(":memory:"), { now: () => NOW });
   events = [];
 });
 
@@ -16,7 +16,7 @@ const run: Runner = async (cmd) => {
   const line = cmd.slice(1).join(" ");
   if (line === "auth status") return { code: 0, stdout: "", stderr: "" };
   if (line.startsWith("search prs") || line.startsWith("search issues")) return { code: 0, stdout: "[]", stderr: "" };
-  if (line === "mcp get lane") return { code: 0, stdout: "lane: connected", stderr: "" };
+  if (line === "mcp get mellow") return { code: 0, stdout: "mellow: connected", stderr: "" };
   if (line === "--help") return { code: 0, stdout: "--allowedTools\n--output-format stream-json", stderr: "" };
   return { code: 1, stdout: "", stderr: "unexpected" };
 };
@@ -93,7 +93,7 @@ test("deep sync with no agent CLI: fast pass runs, agent row says connect one, l
   expect(events.at(-1)!.running).toBe(false);
 });
 
-test("fast only: agent skipped; only Lane's own sources and the agent are listed", async () => {
+test("fast only: agent skipped; only Mellow's own sources and the agent are listed", async () => {
   lane.setSetting("sources", { github: false, local_repos: false, slack: true, meetings: true });
   const c = new SyncController(deps());
   c.start({ deep: false });
@@ -161,7 +161,7 @@ test("agent without the lane MCP server registered is skipped", async () => {
   );
   c.start({ deep: true });
   await c.whenDone();
-  expect(c.get().sources.find((s) => s.source === "agent")!.detail).toContain("isn't connected to Lane");
+  expect(c.get().sources.find((s) => s.source === "agent")!.detail).toContain("isn't connected to Mellow");
 });
 
 test("cancel kills the child and leaves last_sync_at alone", async () => {

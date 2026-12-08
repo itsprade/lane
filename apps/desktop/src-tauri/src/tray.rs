@@ -1,7 +1,7 @@
 //! Menu-bar icon and its popover window ("tray", index.html#/tray).
 //!
 //! Left click toggles the popover under the icon; right click shows the menu
-//! (Open Lane ⌘O, Get updates, Quit). The popover hides when it loses focus.
+//! (Open Mellow ⌘O, Get updates, Quit). The popover hides when it loses focus.
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -14,7 +14,7 @@ use tauri::{AppHandle, Manager, PhysicalPosition, Rect, Runtime, WebviewWindow};
 use crate::menu::ids;
 use crate::paths;
 
-pub const TRAY_ID: &str = "lane";
+pub const TRAY_ID: &str = "mellow";
 pub const POPOVER: &str = "tray";
 
 /// When the popover last hid because it lost focus. Clicking the tray icon while
@@ -136,7 +136,7 @@ pub fn set_tray_badge<R: Runtime>(app: AppHandle<R>, count: u32) -> Result<(), S
     tray.set_title(title).map_err(|e| e.to_string())
 }
 
-/// `invoke("hide_tray")`: hides the popover (e.g. after "Open Lane" or quick-add).
+/// `invoke("hide_tray")`: hides the popover (e.g. after "Open Mellow" or quick-add).
 #[tauri::command]
 pub fn hide_tray<R: Runtime>(app: AppHandle<R>) {
     hide_popover(&app);

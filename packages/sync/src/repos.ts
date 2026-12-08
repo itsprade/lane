@@ -1,7 +1,7 @@
 // Onboarding: find git repos under the user's code folders and suggest projects.
 import { readdirSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { suggestKey, type RepoCandidate } from "@lane/core";
+import { suggestKey, type RepoCandidate } from "@mellow/core";
 import { githubFromRemote } from "./git.ts";
 import { expandHome, mapLimit, type Runner } from "./run.ts";
 

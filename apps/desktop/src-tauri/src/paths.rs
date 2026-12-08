@@ -13,7 +13,7 @@ pub fn product_name<R: Runtime>(app: &AppHandle<R>) -> String {
     app.config()
         .product_name
         .clone()
-        .unwrap_or_else(|| "Lane".into())
+        .unwrap_or_else(|| "Mellow".into())
 }
 
 fn home() -> PathBuf {
@@ -27,9 +27,10 @@ pub fn log_dir(product: &str) -> PathBuf {
     home().join("Library").join("Logs").join(product)
 }
 
-/// `$LANE_DB`, else `~/Library/Application Support/<Product>/<slug>.db` (same rule as the engine).
+/// `$MELLOW_DB`, else `~/Library/Application Support/<Product>/<slug>.db` (same rule as the engine).
 pub fn db_path(product: &str) -> PathBuf {
-    if let Some(p) = std::env::var_os("LANE_DB").filter(|p| !p.is_empty()) {
+    // LANE_DB: the name before the app was renamed to Mellow.
+    if let Some(p) = std::env::var_os("MELLOW_DB").or_else(|| std::env::var_os("LANE_DB")).filter(|p| !p.is_empty()) {
         return PathBuf::from(p);
     }
     home()
@@ -39,11 +40,11 @@ pub fn db_path(product: &str) -> PathBuf {
         .join(format!("{}.db", product.to_lowercase()))
 }
 
-/// The bundled sidecar: `Lane.app/Contents/MacOS/lane-mcp` in release; in debug
-/// `tauri dev` copies `binaries/lane-mcp-<triple>` next to the dev executable.
-pub fn bundled_lane_mcp() -> Option<PathBuf> {
+/// The bundled sidecar: `Mellow.app/Contents/MacOS/mellow-mcp` in release; in debug
+/// `tauri dev` copies `binaries/mellow-mcp-<triple>` next to the dev executable.
+pub fn bundled_mellow_mcp() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
-    let p = exe.parent()?.join("lane-mcp");
+    let p = exe.parent()?.join("mellow-mcp");
     p.is_file().then_some(p)
 }
 
@@ -53,8 +54,8 @@ pub struct EngineLaunch {
     pub program: PathBuf,
     pub args: Vec<String>,
     pub cwd: Option<PathBuf>,
-    /// Passed as `LANE_MCP_PATH`: what agents should launch for the MCP server.
-    pub lane_mcp_path: String,
+    /// Passed as `MELLOW_MCP_PATH`: what agents should launch for the MCP server.
+    pub mellow_mcp_path: String,
 }
 
 #[cfg(debug_assertions)]
@@ -65,7 +66,7 @@ pub fn repo_root() -> PathBuf {
 }
 
 /// Debug: `bun <repo>/packages/mcp/src/main.ts engine` (live TS, no rebuild needed).
-/// Release: the bundled sidecar `lane-mcp engine`.
+/// Release: the bundled sidecar `mellow-mcp engine`.
 pub fn engine_launch() -> Result<EngineLaunch, String> {
     #[cfg(debug_assertions)]
     {
@@ -75,7 +76,7 @@ pub fn engine_launch() -> Result<EngineLaunch, String> {
             return Err(format!("engine entry not found: {}", main.display()));
         }
         let bun = find_bun().ok_or("bun not found (looked in /opt/homebrew/bin, ~/.bun/bin, /usr/local/bin and PATH)")?;
-        let lane_mcp_path = match bundled_lane_mcp() {
+        let mellow_mcp_path = match bundled_mellow_mcp() {
             Some(p) => p.display().to_string(),
             None => format!("{} {}", bun.display(), main.display()),
         };
@@ -83,14 +84,14 @@ pub fn engine_launch() -> Result<EngineLaunch, String> {
             program: bun,
             args: vec![main.display().to_string(), "engine".into()],
             cwd: Some(root),
-            lane_mcp_path,
+            mellow_mcp_path,
         })
     }
     #[cfg(not(debug_assertions))]
     {
-        let bin = bundled_lane_mcp().ok_or("bundled lane-mcp not found next to the app executable")?;
+        let bin = bundled_mellow_mcp().ok_or("bundled mellow-mcp not found next to the app executable")?;
         Ok(EngineLaunch {
-            lane_mcp_path: bin.display().to_string(),
+            mellow_mcp_path: bin.display().to_string(),
             program: bin,
             args: vec!["engine".into()],
             cwd: None,
@@ -98,11 +99,11 @@ pub fn engine_launch() -> Result<EngineLaunch, String> {
     }
 }
 
-/// Best guess at `LANE_MCP_PATH` without resolving bun (for `app_paths`).
-pub fn lane_mcp_path() -> String {
+/// Best guess at `MELLOW_MCP_PATH` without resolving bun (for `app_paths`).
+pub fn mellow_mcp_path() -> String {
     match engine_launch() {
-        Ok(l) => l.lane_mcp_path,
-        Err(_) => bundled_lane_mcp()
+        Ok(l) => l.mellow_mcp_path,
+        Err(_) => bundled_mellow_mcp()
             .map(|p| p.display().to_string())
             .unwrap_or_default(),
     }
@@ -179,5 +180,5 @@ pub async fn user_path() -> String {
 pub struct AppPaths {
     pub db_path: String,
     pub log_dir: String,
-    pub lane_mcp_path: String,
+    pub mellow_mcp_path: String,
 }

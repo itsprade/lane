@@ -1,4 +1,4 @@
-// ⌘Z: one app-wide undo stack for the things you do in Lane (approve, dismiss, answer, edits, moves).
+// ⌘Z: one app-wide undo stack for the things you do in Mellow (approve, dismiss, answer, edits, moves).
 // Text fields keep their own native undo; this only runs when you're not typing.
 import { queryClient } from "./query-client";
 import { toast, toastError } from "./toast";

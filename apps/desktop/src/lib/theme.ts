@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 export type ThemePref = "system" | "light" | "dark";
-const KEY = "lane.theme";
+const KEY = "mellow.theme";
 const media = typeof window !== "undefined" ? window.matchMedia("(prefers-color-scheme: light)") : null;
 const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -35,7 +35,7 @@ export function setThemePref(pref: ThemePref) {
   window.dispatchEvent(new Event("lane-theme"));
 }
 
-/** Call once at startup: follows macOS when on System, and other Lane windows when changed. */
+/** Call once at startup: follows macOS when on System, and other Mellow windows when changed. */
 export function initTheme() {
   applyTheme();
   media?.addEventListener("change", () => getThemePref() === "system" && applyTheme());

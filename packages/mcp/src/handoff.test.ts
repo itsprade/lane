@@ -2,13 +2,13 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LaneService, openDb } from "@lane/core";
+import { MellowService, openDb } from "@mellow/core";
 import { missingRepoNote, pickHandoffFolder } from "./extras.ts";
 
 function setup() {
   const root = mkdtempSync(join(tmpdir(), "lane-handoff-"));
-  const lane = new LaneService(openDb(":memory:"));
-  const home = join(root, "Lane");
+  const lane = new MellowService(openDb(":memory:"));
+  const home = join(root, "Mellow");
   lane.setSetting("agent_home", home);
   return { root, lane, home };
 }
@@ -56,7 +56,7 @@ test("prompts tell the agent to clone a repo that isn't on this Mac", () => {
   expect(missingRepoNote(lane, "APP")).toBe("");
   expect(missingRepoNote(lane, null)).toBe("");
   expect(missingRepoNote(lane, "WEB")).toContain("gh repo clone acme/web");
-  expect(existsSync(join(root, "Lane"))).toBe(false); // notes don't create folders
+  expect(existsSync(join(root, "Mellow"))).toBe(false); // notes don't create folders
 });
 
 test("new clones go next to the user's other projects when they share a folder", () => {
@@ -68,4 +68,10 @@ test("new clones go next to the user's other projects when they share a folder",
   pickHandoffFolder(lane, null);
   expect(readFileSync(join(home, "CLAUDE.md"), "utf8")).toContain(`clone it into \`${join(root, "apps")}/<repo>\``);
   expect(missingRepoNote(lane, "WEB")).toContain(`gh repo clone acme/web ${join(root, "apps", "web")}`);
+});
+
+test("connecting Codex drops the old [mcp_servers.lane] table and its sub-tables, keeps the rest", async () => {
+  const { dropCodexServer } = await import("./extras.ts");
+  const toml = 'model = "o3"\n\n[mcp_servers.lane]\ncommand = "/Applications/Lane.app/Contents/MacOS/lane-mcp"\n\n[mcp_servers.lane.env]\nLANE_DB = "/x"\n\n[mcp_servers.github]\ncommand = "gh-mcp"\n';
+  expect(dropCodexServer(toml, "lane")).toBe('model = "o3"\n\n[mcp_servers.github]\ncommand = "gh-mcp"\n');
 });

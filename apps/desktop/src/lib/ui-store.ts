@@ -1,6 +1,6 @@
 // App-wide UI state that isn't server data: open modals, last list for J/K.
 import { useSyncExternalStore } from "react";
-import type { Lane } from "@lane/core/types";
+import type { Lane } from "@mellow/core/types";
 
 export type UiState = {
   newTask: null | { lane?: Lane; project?: string | null };

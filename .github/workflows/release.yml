@@ -6,7 +6,7 @@ name: Release
 # Tags with a suffix (v0.1.0-beta.1) are marked pre-release. The release stays a draft until you publish it.
 #
 # Signing is optional. With no Apple secrets the app is ad-hoc signed: it runs, but testers must
-# right-click > Open (or run `xattr -cr /Applications/Lane.app`) the first time.
+# right-click > Open (or run `xattr -cr /Applications/Mellow.app`) the first time.
 # Set all of these to sign with your Developer ID and notarise:
 #   APPLE_CERTIFICATE            base64 of the Developer ID Application .p12
 #   APPLE_CERTIFICATE_PASSWORD   password for that .p12
@@ -62,7 +62,7 @@ jobs:
       - run: bun run typecheck
       - run: bun test packages
 
-      - name: Build lane-mcp sidecar
+      - name: Build mellow-mcp sidecar
         run: bun packages/mcp/scripts/build.ts darwin-universal
 
       - name: Signing mode
@@ -99,6 +99,6 @@ jobs:
           tagName: ${{ env.TAG }}
           releaseName: Lane ${{ env.TAG }}
           releaseBody: |
-            Download `Lane_*_universal.dmg`. It runs natively on Apple silicon and Intel Macs (macOS 13 or later).
+            Download `Mellow_*_universal.dmg`. It runs natively on Apple silicon and Intel Macs (macOS 13 or later).
           releaseDraft: true
           prerelease: ${{ contains(env.TAG, '-') }}

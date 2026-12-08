@@ -7,12 +7,12 @@
     <script>
       // Apply the saved appearance before first paint (lib/theme.ts owns the logic after load).
       (function () {
-        var p = localStorage.getItem("lane.theme");
+        var p = localStorage.getItem("mellow.theme");
         var light = p === "light" || (p !== "dark" && matchMedia("(prefers-color-scheme: light)").matches);
         document.documentElement.dataset.theme = light ? "light" : "dark";
       })();
     </script>
-    <title>Lane</title>
+    <title>Mellow</title>
   </head>
   <body>
     <div id="root"></div>

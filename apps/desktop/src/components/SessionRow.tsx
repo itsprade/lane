@@ -1,5 +1,5 @@
 // One agent session (a hand-off or a background Enrich run) with a way back into it.
-import type { SessionRow as Session } from "@lane/core/types";
+import type { SessionRow as Session } from "@mellow/core/types";
 import { SquareArrowOutUpRight, Square } from "lucide-react";
 import { useState } from "react";
 import { call } from "../lib/engine";
@@ -10,7 +10,7 @@ import { Avatar, Button, IconButton } from "./ui";
 export async function openSession(s: Session) {
   try {
     const r = await call<{ exact: boolean }>("openSession", s.id);
-    if (!r.exact) toast(`Lane didn't save this run's id, so ${agentLabel(s.agent)} shows its list of past sessions. Pick this one there.`, "info", { ms: 7000 });
+    if (!r.exact) toast(`Mellow didn't save this run's id, so ${agentLabel(s.agent)} shows its list of past sessions. Pick this one there.`, "info", { ms: 7000 });
   } catch (e) {
     toastError(e);
   }

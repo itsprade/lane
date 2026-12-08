@@ -1,6 +1,6 @@
 // Task detail (Flow-07, 10, 12): header with breadcrumb + Status + Hand off; main column; right panel.
 import { dismiss } from "../../lib/actions";
-import type { Task } from "@lane/core/types";
+import type { Task } from "@mellow/core/types";
 import { ChevronRight, Copy, Ellipsis, SquareTerminal, Trash } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AnswerForm, ChangeList } from "../../components/Suggestion";

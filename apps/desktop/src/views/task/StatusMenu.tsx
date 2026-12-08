@@ -1,5 +1,5 @@
 // Status dropdown (Flow-09): 5 lanes with number shortcuts 1–5, "Waiting on" field.
-import type { Lane, Task } from "@lane/core/types";
+import type { Lane, Task } from "@mellow/core/types";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
 import { StatusIcon } from "../../components/icons";

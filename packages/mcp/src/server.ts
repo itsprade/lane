@@ -1,5 +1,5 @@
-import { APP_SLUG, BUCKETS, CONFIDENCES, CONTEXT_KINDS, LANES, LaneError, LINK_KINDS, NEXT_ACTION_OWNERS, PR_STATES, PRIORITIES, SUBTASK_OWNERS, type LaneService } from "@lane/core";
-import { PROMPTS, renderPrompt } from "@lane/prompts";
+import { APP_SLUG, BUCKETS, CONFIDENCES, CONTEXT_KINDS, LANES, MellowError, LINK_KINDS, NEXT_ACTION_OWNERS, PR_STATES, PRIORITIES, SUBTASK_OWNERS, type MellowService } from "@mellow/core";
+import { PROMPTS, renderPrompt } from "@mellow/prompts";
 import { McpServer, ResourceTemplate, type RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import pkg from "../package.json" with { type: "json" };
@@ -36,8 +36,8 @@ export function actorFromClient(name: string | undefined): string {
 const ok = (value: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(value, null, 1) }] });
 const fail = (msg: string) => ({ content: [{ type: "text" as const, text: msg }], isError: true });
 
-export function createServer(lane: LaneService, opts: { clientOverride?: string } = {}) {
-  const server = new McpServer({ name: APP_SLUG, version: VERSION }, { capabilities: { tools: { listChanged: true }, prompts: {}, resources: {} }, instructions: "Lane task tracker. Call get_guide once at session start." });
+export function createServer(lane: MellowService, opts: { clientOverride?: string } = {}) {
+  const server = new McpServer({ name: APP_SLUG, version: VERSION }, { capabilities: { tools: { listChanged: true }, prompts: {}, resources: {} }, instructions: "Mellow task tracker. Call get_guide once at session start." });
   const client = () => opts.clientOverride ?? actorFromClient(server.server.getClientVersion()?.name);
 
   type Handler<A> = (args: A) => unknown;
@@ -49,13 +49,13 @@ export function createServer(lane: LaneService, opts: { clientOverride?: string 
       const id = typeof args.id === "string" ? args.id.toUpperCase() : null;
       try {
         const extra = Object.keys(args).filter((k) => !(k in shape));
-        if (extra.length) throw new LaneError(`Unknown field "${extra[0]}". Allowed: ${Object.keys(shape).join(", ") || "(none)"}`);
+        if (extra.length) throw new MellowError(`Unknown field "${extra[0]}". Allowed: ${Object.keys(shape).join(", ") || "(none)"}`);
         const result = await handler(args as z.infer<z.ZodObject<S>>);
         if (id) lane.touchSessions(id);
         lane.logCall({ tool: name, client: client(), task_id: id, ok: true, ms: Math.round(performance.now() - started) });
         return ok(result);
       } catch (e) {
-        const msg = e instanceof LaneError || e instanceof Error ? e.message : String(e);
+        const msg = e instanceof MellowError || e instanceof Error ? e.message : String(e);
         try {
           lane.logCall({ tool: name, client: client(), task_id: id, ok: false, error: msg, ms: Math.round(performance.now() - started) });
         } catch {}
@@ -90,7 +90,7 @@ export function createServer(lane: LaneService, opts: { clientOverride?: string 
   );
   tool(
     "get_week_plan",
-    "What the user planned to do this week (Lane's \"This week\"): planned tasks, done ones included, plus unfinished tasks carried over from earlier weeks (carried: true). Read-only: only the user plans.",
+    "What the user planned to do this week (Mellow's \"This week\"): planned tasks, done ones included, plus unfinished tasks carried over from earlier weeks (carried: true). Read-only: only the user plans.",
     {},
     () => {
       const { week, tasks } = lane.getPlan();
@@ -196,7 +196,7 @@ export function createServer(lane: LaneService, opts: { clientOverride?: string 
   // ── Sessions ──
   tool(
     "start_session",
-    "Call when you start working on a task. Shows 'agent working' in Lane.",
+    "Call when you start working on a task. Shows 'agent working' in Mellow.",
     { id: taskId, agent: z.string().optional().describe("claude-code or codex (defaults to your client)"), branch: z.string().optional(), subtask_id: z.number().int().optional(), session_ref: z.string().optional() },
     (a) => lane.startSession(a.id, { agent: a.agent ?? client(), branch: a.branch ?? null, subtask_id: a.subtask_id ?? null, session_ref: a.session_ref ?? null }),
   );

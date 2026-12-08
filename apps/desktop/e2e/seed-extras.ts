@@ -1,10 +1,10 @@
 #!/usr/bin/env bun
 // Dev/test helper: writes what the app engine can't (proposals, an agent session, MCP call log,
-// a few backdated lane events for the Week view) straight through LaneService. Uses LANE_DB.
+// a few backdated lane events for the Week view) straight through MellowService. Uses MELLOW_DB.
 // Run by the Vite bridge (POST /__dev/seed-extras) and by the e2e tests. Idempotent-ish: duplicates are skipped.
-import { LaneService, openDb, schema } from "@lane/core";
+import { MellowService, openDb, schema } from "@mellow/core";
 
-const lane = new LaneService(openDb(process.env.LANE_DB));
+const lane = new MellowService(openDb(process.env.MELLOW_DB));
 const byTitle = (title: string) => lane.listTasks({ include_done: true }).find((t) => t.title === title);
 const out: string[] = [];
 const attempt = (label: string, fn: () => unknown) => {

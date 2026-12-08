@@ -1,4 +1,4 @@
-You are updating Lane, my local task tracker, through the lane MCP server.
+You are updating Mellow, my local task tracker, through the mellow MCP server.
 1. Call get_guide once at the start and follow its conventions.
 2. Use only the sources named below. If a connector or CLI is missing,
    skip that source and say so in your final summary. Never guess.

@@ -1,5 +1,5 @@
 // Settings: projects, agents & trust, get updates, terminal; advanced: connect an agent (MCP), prompts, developer.
-import type { Settings, TrustKey, TrustLevel } from "@lane/core/types";
+import type { Settings, TrustKey, TrustLevel } from "@mellow/core/types";
 import { Copy, Plus, Settings as SettingsIcon, X } from "lucide-react";
 import { useState } from "react";
 import { Sparkle } from "../../components/icons";
@@ -126,7 +126,7 @@ function McpSettings() {
   return (
     <div className="settings-section">
       <h2>Connect an agent</h2>
-      <p className="muted small">Connect Claude Code or Codex so they can see your tasks and suggest updates. Works even when Lane is closed.</p>
+      <p className="muted small">Connect Claude Code or Codex so they can see your tasks and suggest updates. Works even when Mellow is closed.</p>
       {agentRow("claude-code")}
       {agentRow("codex")}
 
@@ -139,7 +139,7 @@ function McpSettings() {
             <p className="muted small">To connect by hand, run or paste these.</p>
             <CodeBlock label="Claude Code" code={cmds.data.claude} />
             <CodeBlock label="Codex · ~/.codex/config.toml" code={cmds.data.codex_toml} />
-            <CodeBlock label="Lane MCP server" code={cmds.data.path} />
+            <CodeBlock label="Mellow MCP server" code={cmds.data.path} />
           </>
         )}
         {env.data && (
@@ -269,7 +269,7 @@ function ProfileSettings() {
       <label className="setting-row">
         <div>
           <div>Your name</div>
-          <div className="muted small">Lane greets you with this in the Inbox.</div>
+          <div className="muted small">Mellow greets you with this in the Inbox.</div>
         </div>
         <input
           className="input"
@@ -318,7 +318,7 @@ function TerminalSettings() {
   return (
     <div className="settings-section">
       <h2>Terminal</h2>
-      <p className="muted small">Where agents open when you hand off a task, or when Lane carries one on after you answer its question.</p>
+      <p className="muted small">Where agents open when you hand off a task, or when Mellow carries one on after you answer its question.</p>
       <div className="setting-row">
         <span>App</span>
         <Segmented
@@ -342,7 +342,7 @@ function TerminalSettings() {
       {s.terminal === "claude-app" && (
         <p className="muted small claude-app-note">
           Claude Code opens in the Claude app; Codex still opens in Terminal. After you answer an agent's question, Lane opens that same
-          conversation in the app and copies your answer for you to paste. The app can't take a message from Lane directly.
+          conversation in the app and copies your answer for you to paste. The app can't take a message from Mellow directly.
         </p>
       )}
       <details className="advanced" open={s.terminal === "custom" || undefined}>
@@ -405,7 +405,7 @@ function SyncSettings() {
           <div className="row gap-6">
             <Sparkle size={11} color="var(--agent-text)" /> Let {agentLabel(s.default_agent)} build your tasks
           </div>
-          <div className="muted small">It reads what's new next to Slack and meeting notes and writes proper tasks. Off: Lane only updates tasks you already have.</div>
+          <div className="muted small">It reads what's new next to Slack and meeting notes and writes proper tasks. Off: Mellow only updates tasks you already have.</div>
         </div>
         <Toggle on={s.deep_sync} onChange={(v) => set("deep_sync", v)} label="Deep sync" />
       </div>
@@ -423,7 +423,7 @@ function SyncSettings() {
   );
 }
 
-/** Which GitHub owners Lane may pull from: you, plus orgs you add. Work orgs stay out unless added. */
+/** Which GitHub owners Mellow may pull from: you, plus orgs you add. Work orgs stay out unless added. */
 function GithubAccounts({ s, set }: { s: Settings; set: ReturnType<typeof useSet> }) {
   const acc = useQuery({ queryKey: ["githubAccounts"], queryFn: () => call<{ login: string | null; orgs: string[] }>("githubAccounts"), staleTime: 60_000 });
   const [draft, setDraft] = useState("");
@@ -440,7 +440,7 @@ function GithubAccounts({ s, set }: { s: Settings; set: ReturnType<typeof useSet
     <div className="setting-row gh-accounts">
       <div className="gh-accounts-main">
         <div>GitHub accounts</div>
-        <div className="muted small">Lane only brings in pull requests and repos from these. Everything else, like work orgs, is ignored.</div>
+        <div className="muted small">Mellow only brings in pull requests and repos from these. Everything else, like work orgs, is ignored.</div>
         <div className="gh-owner-list">
           {login ? (
             <span className="gh-owner">

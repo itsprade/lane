@@ -7,7 +7,7 @@ shared: true
 Build my task list from scratch for the last {days} days.
 Projects: {projects}
 
-Leads: new work on GitHub and in my repos that isn't in Lane yet.
+Leads: new work on GitHub and in my repos that isn't in Mellow yet.
 {leads}
 
 Read these next to the leads:

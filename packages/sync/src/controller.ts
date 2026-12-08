@@ -1,6 +1,6 @@
 // "Get updates" orchestration: fast pass, then the user's agent headless (deep pass).
 import { homedir } from "node:os";
-import { IDLE_SYNC, type AgentName, type LaneService, type Proposal, type SyncFound, type SyncSource, type SyncSourceStatus, type SyncState } from "@lane/core";
+import { IDLE_SYNC, type AgentName, type MellowService, type Proposal, type SyncFound, type SyncSource, type SyncSourceStatus, type SyncState } from "@mellow/core";
 import { AGENT_LABEL, agentArgv, formatAgentLine, mcpInstalled } from "./agent.ts";
 import { fastPass, GIT_ACTOR, GITHUB_ACTOR, GITHUB_DAYS, type Lead } from "./fastpass.ts";
 import { childEnv, type Runner } from "./run.ts";
@@ -12,7 +12,7 @@ export type AgentProcess = { lines: AsyncIterable<string>; exited: Promise<numbe
 export type Spawner = (argv: string[], cwd: string) => AgentProcess;
 
 export type SyncDeps = {
-  lane: LaneService;
+  lane: MellowService;
   emit: (state: SyncState) => void;
   run: Runner;
   /** Absolute paths, or null when not installed. */
@@ -97,7 +97,7 @@ export class SyncController {
     const agent: AgentName = settings.default_agent;
     const label = AGENT_LABEL[agent];
     const off = (on: boolean, why: string, next: string | null): Pick<SyncSourceStatus, "state" | "detail"> => (on ? { state: "next", detail: next } : { state: "skipped", detail: why });
-    // Slack and meeting notes aren't sources Lane reads: the agent reads them through its own
+    // Slack and meeting notes aren't sources Mellow reads: the agent reads them through its own
     // connectors during the deep pass, so they show up in the agent row, not as rows of their own.
     const extras = [settings.sources.slack && "Slack", settings.sources.meetings && "meeting notes"].filter(Boolean).join(", ");
     const sources: SyncSourceStatus[] = [
@@ -214,14 +214,14 @@ export class SyncController {
     const skipAll = (detail: string) => {
       this.setSource("agent", { state: "skipped", detail });
     };
-    // Without an agent nothing new becomes a task: Lane doesn't dump raw PRs into the inbox.
+    // Without an agent nothing new becomes a task: Mellow doesn't dump raw PRs into the inbox.
     const noAgent = (why: string) => {
       this.setSource("agent", { state: "error", detail: `${why}. Connect ${label} in Settings so it can build your tasks.` });
       if (res.leads.length) this.state.error = `${res.leads.length} new item${res.leads.length === 1 ? "" : "s"} found, but ${label} isn't connected to turn them into tasks.`;
     };
     if (!bin) return noAgent(`${label} isn't installed (${agent === "claude-code" ? "claude" : "codex"} not found)`);
     this.setSource("agent", { state: "reading", detail: "Checking setup" });
-    if (!(await mcpInstalled(agent, bin, run))) return noAgent(`${label} isn't connected to Lane`);
+    if (!(await mcpInstalled(agent, bin, run))) return noAgent(`${label} isn't connected to Mellow`);
     const help = await run(agent === "claude-code" ? [bin, "--help"] : [bin, "exec", "--help"], { timeoutMs: 10_000 });
     const argv = agentArgv(agent, bin, this.deps.prompt({ since, first, leads: res.leads }), help.stdout + help.stderr);
     if (this.cancelled) return;

@@ -1,5 +1,5 @@
 // Agent sessions: every hand-off and Enrich run, newest first, each one reopenable.
-import type { SessionRow } from "@lane/core/types";
+import type { SessionRow } from "@mellow/core/types";
 import { SquareTerminal } from "lucide-react";
 import { NavIcon } from "../components/icons";
 import { useQuery } from "@tanstack/react-query";

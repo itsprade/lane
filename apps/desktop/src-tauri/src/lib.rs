@@ -1,5 +1,5 @@
-//! Lane desktop shell: windows, menu bar, global shortcut, and the bridge to the
-//! data engine (`lane-mcp engine`). All data access goes through `engine_call`.
+//! Mellow desktop shell: windows, menu bar, global shortcut, and the bridge to the
+//! data engine (`mellow-mcp engine`). All data access goes through `engine_call`.
 //!
 //! Commands (invoke names) — see each fn for details:
 //!   engine_call(method, params)  engine_status()  app_paths()  open_path(path)
@@ -19,7 +19,7 @@ mod tray;
 use tauri::{AppHandle, Manager, RunEvent, Runtime, WindowEvent};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt as _, Modifiers, Shortcut, ShortcutState};
 
-/// ⌥⌘L brings Lane forward from anywhere. (Constant for now; configurable later via Settings.)
+/// ⌥⌘L brings Mellow forward from anywhere. (Constant for now; configurable later via Settings.)
 fn show_shortcut() -> Shortcut {
     Shortcut::new(Some(Modifiers::ALT | Modifiers::SUPER), Code::KeyL)
 }
@@ -36,14 +36,14 @@ pub fn focus_main<R: Runtime>(app: &AppHandle<R>) {
 
 // ---- commands -------------------------------------------------------------
 
-/// `invoke("app_paths")` → `{ db_path, log_dir, lane_mcp_path }`.
+/// `invoke("app_paths")` → `{ db_path, log_dir, mellow_mcp_path }`.
 #[tauri::command]
 fn app_paths<R: Runtime>(app: AppHandle<R>) -> paths::AppPaths {
     let product = paths::product_name(&app);
     paths::AppPaths {
         db_path: paths::db_path(&product).display().to_string(),
         log_dir: paths::log_dir(&product).display().to_string(),
-        lane_mcp_path: paths::lane_mcp_path(),
+        mellow_mcp_path: paths::mellow_mcp_path(),
     }
 }
 
@@ -68,7 +68,7 @@ fn open_path(path: String) -> Result<(), String> {
     cmd.spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
-/// `invoke("show_main")`: e.g. "Open Lane" in the popover.
+/// `invoke("show_main")`: e.g. "Open Mellow" in the popover.
 #[tauri::command]
 fn show_main<R: Runtime>(app: AppHandle<R>) {
     focus_main(&app);
@@ -92,7 +92,7 @@ pub fn run() {
         .menu(menu::build)
         .on_menu_event(menu::handle)
         .on_window_event(|window, event| {
-            // Closing the main window hides it; Lane keeps running in the menu bar.
+            // Closing the main window hides it; Mellow keeps running in the menu bar.
             if let WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "main" {
                     api.prevent_close();
@@ -122,7 +122,7 @@ pub fn run() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("error while building Lane");
+        .expect("error while building Mellow");
 
     app.run(|app, event| match event {
         // Dock icon clicked with the main window hidden.
