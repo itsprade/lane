@@ -712,3 +712,7 @@ body.board-dragging, body.board-dragging * { cursor: grabbing !important; user-s
 .sessions .session-summary .clamped { -webkit-line-clamp: 2; }
 .sessions .session-row.live { border-color: color-mix(in srgb, var(--lane-progress) 35%, var(--border-2)); }
 .sessions-head { font-size: 12px; font-weight: 500; color: var(--text-3); text-transform: none; }
+
+/* ── Frosted header: content scrolls under it ── */
+.page > .header:has(+ .page-body) { position: absolute; top: 0; left: 0; right: 0; z-index: 6; background: color-mix(in srgb, var(--bg-app) 70%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); border-bottom-color: color-mix(in srgb, var(--border-1) 70%, transparent); }
+.page > .header + .page-body { padding-top: var(--header-h); scroll-padding-top: var(--header-h); }
