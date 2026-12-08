@@ -740,3 +740,5 @@ body.board-dragging, body.board-dragging * { cursor: grabbing !important; user-s
 .inbox-group-head .nav-count { background: var(--hover); color: var(--text-3); }
 .inbox-row:hover { border-color: var(--border-3); }
 .ir-change { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-1); }
+.ir-pr { display: inline-flex; align-items: center; gap: 5px; color: var(--text-3); text-decoration: none; }
+.ir-pr:hover { color: var(--text-2); }

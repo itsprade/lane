@@ -1,9 +1,9 @@
 import type { Proposal, TaskSummary } from "@mellow/core/types";
-import { GitPullRequest, ListChecks } from "lucide-react";
+import { ListChecks } from "lucide-react";
 import { memo } from "react";
-import { agentLabel, fieldLabel, fmtValue, PR_STATE_LABELS, prStateVar } from "../lib/format";
+import { agentLabel, fieldLabel, fmtValue, PR_STATE_LABELS } from "../lib/format";
 import { href } from "../lib/router";
-import { PriorityIcon, Sparkle, StatusIcon } from "./icons";
+import { PrIcon, PriorityIcon, Sparkle, StatusIcon } from "./icons";
 import { ProjectTags } from "./Projects";
 import { Button } from "./ui";
 
@@ -11,9 +11,8 @@ export function PrLine({ pr, compact }: { pr: TaskSummary["pr"]; compact?: boole
   if (!pr) return null;
   return (
     <span className="pr-line" title={pr.url}>
-      <GitPullRequest size={12} strokeWidth={1.5} />
+      <PrIcon state={pr.state} size={12} />
       <span className="mono">{pr.repo ? `${compact ? "" : `${pr.repo.split("/")[1]} `}#${pr.number}` : pr.title}</span>
-      <span className="pr-dot" style={{ background: prStateVar(pr.state) }} />
       <span className="pr-state">{pr.state ? PR_STATE_LABELS[pr.state] : "PR"}</span>
     </span>
   );

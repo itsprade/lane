@@ -27,7 +27,7 @@
   /* sidebar places (NavIcon) */
   --nav-inbox: var(--c-sky); --nav-all: var(--c-grey); --nav-this-week: var(--c-pink); --nav-sessions: var(--c-lavender);
   /* PR state dots */
-  --pr-open: var(--c-mint); --pr-draft: #8E9199; --pr-review: var(--c-sky); --pr-changes: var(--c-peach); --pr-merged: var(--c-lavender);
+  --pr-open: #3FB950; --pr-draft: #8E9199; --pr-review: var(--c-sky); --pr-changes: var(--c-peach); --pr-merged: #A47CF3; --pr-closed: var(--danger);
   /* priority */
   --prio-urgent: var(--c-coral); --prio-high: var(--c-peach); --prio-medium: var(--c-grey); --prio-low: #6E7078;
   /* projects (defaults; user can change) */
@@ -71,7 +71,7 @@
   --c-peach: #AD651F; --c-sky: #267ABE; --c-lavender: #7A62D9; --c-mint: #27865A; --c-pink: #D63675; --c-coral: #DB3835; --c-grey: #767676;
   --danger: #D73D3D;
   --agent-bg: #F6F6F6;  --agent-border: #E6E6E6;  --agent-text: #303030;
-  --prio-low: #949494; --pr-draft: #767676;
+  --prio-low: #949494; --pr-draft: #767676; --pr-merged: #8250DF; --pr-open: #1F883D;
   --av-claude: #A6673A; --av-github: #4D4D4D;
   /* chips and banners: pale tint of the pastel, deep ink */
   --chip-progress-bg: color-mix(in oklab, #FFC27A 26%, white); --chip-progress-fg: color-mix(in oklab, var(--c-peach) 70%, black);

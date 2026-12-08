@@ -41,7 +41,7 @@ export const PR_STATE_LABELS: Record<PrState, string> = {
   closed: "Closed",
 };
 export const prStateVar = (s: PrState | null | undefined) =>
-  s === "merged" ? "var(--pr-merged)" : s === "changes" ? "var(--pr-changes)" : s === "draft" || s === "closed" ? "var(--pr-draft)" : s === "approved" ? "var(--pr-open)" : s === "open" ? "var(--pr-review)" : "var(--text-4)";
+  s === "merged" ? "var(--pr-merged)" : s === "changes" ? "var(--pr-changes)" : s === "draft" ? "var(--pr-draft)" : s === "closed" ? "var(--pr-closed)" : s === "open" || s === "approved" ? "var(--pr-open)" : "var(--text-4)";
 
 /** Task field names as people say them ("lane" → "Status"). */
 const FIELD_LABELS: Record<string, string> = {
