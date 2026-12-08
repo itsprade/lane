@@ -5,12 +5,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Sparkle, StatusIcon, NavIcon } from "../components/icons";
 import { ProjectsPicker, ProjectTags } from "../components/Projects";
 import { Dropdown, MenuList } from "../components/Menu";
-import { AnswerForm, ChangeList } from "../components/Suggestion";
+import { AnswerForm } from "../components/Suggestion";
 import { Button, Checkbox, IconButton } from "../components/ui";
 import { approve, dismiss, undoApply } from "../lib/actions";
 import { undoLast } from "../lib/undo";
 import { call } from "../lib/engine";
-import { actorStyle, BUCKET_LABELS, isTypingTarget, plural, timeAgo } from "../lib/format";
+import { actorStyle, BUCKET_LABELS, summarizeChanges, isTypingTarget, plural, timeAgo } from "../lib/format";
 import { useInbox, useProjects } from "../lib/queries";
 import { href, navigate } from "../lib/router";
 import { toast, toastError } from "../lib/toast";
@@ -427,7 +427,7 @@ function ProposalBody({ p, actions, onApprove, onSkip }: { p: Proposal; actions:
   return (
     <div className={`ir-item ir-item-${p.kind}`} data-pid={p.id}>
       <div className="ir-item-main">
-        {p.kind === "change" && p.changes && <ChangeList changes={p.changes} />}
+        {p.kind === "change" && p.changes && <p className="ir-change">{summarizeChanges(p.changes)}</p>}
         {p.kind === "question" && <AnswerForm p={p} />}
         {reason && <p className="ir-why">{reason}</p>}
         <div className="ir-meta">
@@ -507,9 +507,9 @@ function TaskStep({ item, actions }: { item: Extract<InboxItem, { type: "task" }
     <div className="ir-item ir-item-step">
       <div className="ir-item-main">
         <p className="ir-why">{item.reason}</p>
-        {(t.next_action?.who || t.pr) && (
+        {((t.next_action?.who && !item.reason.includes(t.next_action.who)) || t.pr) && (
           <div className="ir-meta">
-            {t.next_action?.who && <span>{t.next_action.who}</span>}
+            {t.next_action?.who && !item.reason.includes(t.next_action.who) && <span>{t.next_action.who}</span>}
             {t.pr && <span className="mono">#{t.pr.number}</span>}
           </div>
         )}
