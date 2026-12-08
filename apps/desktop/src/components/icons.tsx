@@ -1,4 +1,6 @@
-import type { Lane, Priority } from "@mellow/core/types";
+import type { Lane, PrState, Priority } from "@mellow/core/types";
+import { GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft } from "lucide-react";
+import { PR_STATE_LABELS, prStateVar } from "../lib/format";
 import { type CSSProperties, useId } from "react";
 
 /** 4-point star: marks anything agent-related. Agent UI passes var(--agent-text): drawn with the brand gradient. */
@@ -166,4 +168,10 @@ export function NavIcon({ kind, size = 14 }: { kind: NavKind; size?: number }) {
       )}
     </svg>
   );
+}
+
+/** A pull request the way GitHub draws it: the icon and colour follow its state. */
+export function PrIcon({ state, size = 13 }: { state: PrState | null | undefined; size?: number }) {
+  const Icon = state === "merged" ? GitMerge : state === "draft" ? GitPullRequestDraft : state === "closed" ? GitPullRequestClosed : GitPullRequest;
+  return <Icon size={size} strokeWidth={1.8} color={prStateVar(state)} aria-label={state ? PR_STATE_LABELS[state] : "Pull request"} style={{ flex: "none" }} />;
 }

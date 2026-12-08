@@ -34,7 +34,7 @@ export function TaskDetailPage({ id, subtask }: { id: string; subtask: number | 
       <div className="page">
         <div className="header" data-tauri-drag-region />
         <Empty center title={`Task ${id} not found`}>
-          <a className="link" href="#/all">
+          <a className="link" href={href.all()}>
             Back to all tasks
           </a>
         </Empty>

@@ -308,13 +308,23 @@ When trust settings allow it, also expose `create_task`, `update_task`, `move_ta
 ```text
 You are updating Mellow, my local task tracker, through the mellow MCP server.
 1. Call get_guide once at the start and follow its conventions.
-2. Use only the sources named below. If a connector or CLI is missing,
-   skip that source and say so in your final summary. Never guess.
+2. Get context from my connected tools. First check which MCP
+   connectors you have, then use every one that fits, searching by
+   date and by my name:
+   - Slack: DMs, mentions of me, threads I'm in, my own promises.
+   - Email: threads where someone asks me for something or waits on me.
+   - Calendar: meetings in the window, who was there, what's coming up.
+   - Meeting notes (Granola, Fireflies, Docs or Drive notes): action
+     items assigned to me or that I took on.
+   - Issue trackers (Linear, Jira, GitHub): issues assigned to me.
+   Use the source's permalink as the source of every write. If a
+   connector is missing or signed out, skip it and say so in your
+   final summary. Never guess what a source would have said.
 3. Before proposing a task, call search with the PR URL, Slack permalink
    or key phrase. If a task exists, add_link / add_context to it instead.
 4. Every write needs a source link and a one-line reason.
    Never invent URLs, PR numbers, people or dates.
-5. Lane, priority, project and title changes go through propose_change.
+5. Status, priority, project and title changes go through propose_change.
    Context, links and subtasks can be written directly.
 6. Only work I own or was asked to do becomes a task. Everything else
    is context on an existing task, or nothing.
@@ -334,9 +344,13 @@ Projects: {projects}
 Leads: new work on GitHub and in my repos that isn't in Mellow yet.
 {leads}
 
-Read these next to the leads:
+Read these next to the leads, through my connectors:
 - Slack: DMs, messages that mention me, and messages I wrote with a
   commitment ("I'll", "will do", "on it"), plus threads in {channels}.
+- Email: threads where someone asked me for something or is waiting
+  on my reply.
+- Calendar: meetings in the window and the next week, to see what
+  I'm working toward and who with.
 - Meetings: notes or transcripts from my meeting tool. Only action
   items assigned to me or that I took on.
 
@@ -367,7 +381,7 @@ Steps:
    - links: every lead it covers, plus the Slack or meeting link
    - 2-6 subtasks only when the work clearly has steps
    Then add_context with what Slack or the meeting said.
-6. Lane: my PR waiting on review -> waiting (waiting_on = reviewer),
+6. Status: my PR waiting on review -> waiting (waiting_on = reviewer),
    work I'm coding now -> in_progress, a review asked of me ->
    backlog with tag review, everything else -> backlog.
 7. projects: one or more short names that group the work
@@ -396,8 +410,9 @@ one.
 1. list_tasks for lanes in_progress and waiting, plus done_week.
    Mellow already proposes lane moves for linked PRs (merged, review
    requested, changes requested); only open a PR with gh for detail.
-2. Slack and meetings since {since}: run the slack_sweep and
-   meeting_digest rules, but only for existing tasks and new asks to me.
+2. My connectors since {since}: Slack, email, calendar and meeting
+   notes. Run the slack_sweep and meeting_digest rules, but only for
+   existing tasks and new asks to me.
 3. Turn leads into tasks the bootstrap way: group each lead with the
    Slack or meeting context and tasks it belongs to. add_link when it
    belongs to an existing task. For new work, propose_task with a

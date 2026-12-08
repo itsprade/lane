@@ -8,7 +8,7 @@ import { approveWithToast } from "../lib/actions";
 import { LANE_LABELS, LANES, MOD } from "../lib/format";
 import { useListNav } from "../lib/hooks";
 import { type ListFilter, useInbox, useProjects, useTasks } from "../lib/queries";
-import { href, navigate } from "../lib/router";
+import { href, navigate, saveView } from "../lib/router";
 import { openHandoff, openNewTask, useUi } from "../lib/ui-store";
 import { Header, type ViewKind } from "../shell/Header";
 import { Board } from "./Board";
@@ -28,7 +28,10 @@ export function TasksPage({ scope, view }: { scope: Scope; view: ViewKind }) {
 
   // All tasks and projects switch between board and list; lanes are always a list.
   const switchable = scope.kind !== "lane";
-  const onView = (v: ViewKind) => (scope.kind === "project" ? navigate(href.project(scope.key, v)) : navigate(v === "board" ? "/board" : "/all"));
+  const onView = (v: ViewKind) => {
+    saveView(v);
+    return scope.kind === "project" ? navigate(href.project(scope.key, v)) : navigate(v === "board" ? "/board" : "/all");
+  };
 
   return (
     <div className="page">

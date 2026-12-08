@@ -1,29 +1,24 @@
-import type { Priority, Project } from "@mellow/core/types";
-import { Trash } from "lucide-react";
+import type { Project } from "@mellow/core/types";
+import { Info, Trash } from "lucide-react";
 import { useState } from "react";
 import { InlineEditable } from "../../components/InlineEditable";
 import { Button, IconButton } from "../../components/ui";
 import { call } from "../../lib/engine";
-import { PRIORITIES, PRIORITY_LABELS } from "../../lib/format";
 import { useProjects } from "../../lib/queries";
 import { toast, toastError } from "../../lib/toast";
 import { useQueryClient } from "@tanstack/react-query";
 
+/** Adding a project needs only a name. */
 export function ProjectForm({ onDone }: { onDone?: () => void }) {
-  const [key, setKey] = useState("");
   const [name, setName] = useState("");
-  const [repo, setRepo] = useState("");
-  const [github, setGithub] = useState("");
   const qc = useQueryClient();
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!name.trim()) return;
     try {
-      const p = await call<Project>("createProject", { key: key.trim() || null, name: name.trim() || key, repo_path: repo.trim() || null, github: github.trim() || null });
+      const p = await call<Project>("createProject", { key: null, name: name.trim(), repo_path: null, github: null });
       toast(`Added ${p.name}`, "success");
-      setKey("");
       setName("");
-      setRepo("");
-      setGithub("");
       void qc.invalidateQueries();
       onDone?.();
     } catch (err) {
@@ -32,65 +27,61 @@ export function ProjectForm({ onDone }: { onDone?: () => void }) {
   };
   return (
     <form className="project-form" onSubmit={submit}>
-      <input className="input" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} aria-label="Name" />
-      <input className="input mono" placeholder="Code folder (optional)" value={repo} onChange={(e) => setRepo(e.target.value)} aria-label="Code folder" />
-      <input className="input mono" placeholder="GitHub owner/repo (optional)" value={github} onChange={(e) => setGithub(e.target.value)} aria-label="GitHub" />
-      <Button variant="primary" size="sm" type="submit" disabled={!name.trim() && !key.trim()}>
-        Add project
+      <input className="input" placeholder="New project name" value={name} onChange={(e) => setName(e.target.value)} aria-label="New project name" autoFocus />
+      <Button variant="primary" size="sm" type="submit" disabled={!name.trim()}>
+        Add
       </Button>
     </form>
   );
 }
 
+type Patch = Partial<Pick<Project, "name" | "color">>;
+
+function ProjectRow({ p }: { p: Project }) {
+  const upd = (patch: Patch) => void call("updateProject", p.key, patch).catch(toastError);
+  const code = [p.repo_path, p.github].filter(Boolean).join("\n");
+  return (
+    <div className="proj-item">
+      <div className="proj-line">
+        <input type="color" className="color-input" value={p.color} onChange={(e) => upd({ color: e.target.value })} aria-label={`${p.name} colour`} />
+        <InlineEditable className="proj-name" value={p.name} required onSave={(v) => upd({ name: v })} ariaLabel="name" />
+        {code && (
+          <span className="proj-info" data-tip={code} aria-label={`Code: ${code}`} tabIndex={0}>
+            <Info size={13} />
+          </span>
+        )}
+        <span className="muted small">{p.open_count} open</span>
+        <IconButton
+          label={`Delete ${p.name}`}
+          onClick={async () => {
+            if (!window.confirm(`Delete the project “${p.name}”? Its ${p.open_count} open tasks stay; they just lose this project.`)) return;
+            try {
+              await call("deleteProject", p.key);
+            } catch (e) {
+              toastError(e);
+            }
+          }}
+        >
+          <Trash size={14} />
+        </IconButton>
+      </div>
+    </div>
+  );
+}
+
 export function ProjectsSettings() {
   const projects = useProjects().data ?? [];
-  const upd = (p: Project, patch: Partial<Pick<Project, "name" | "repo_path" | "github" | "color" | "default_priority">>) => void call("updateProject", p.key, patch).catch(toastError);
   return (
     <div className="settings-section">
       <h2>Projects</h2>
-      <p className="muted small">Projects work like tags: a task can be in several, and you can add one just by typing its name on a task. A code folder and GitHub repo are optional; they tell agents where the code is.</p>
-      <div className="table projects-table">
-        <div className="tr th">
-          <span />
-          <span>Name</span>
-          <span>Code folder</span>
-          <span>GitHub</span>
-          <span>Default priority</span>
-          <span />
-        </div>
-        {projects.map((p) => (
-          <div key={p.key} className="tr">
-            <span className="row gap-6">
-              <input type="color" className="color-input" value={p.color} onChange={(e) => upd(p, { color: e.target.value })} aria-label={`${p.name} colour`} />
-            </span>
-            <InlineEditable value={p.name} required onSave={(v) => upd(p, { name: v })} ariaLabel="name" />
-            <InlineEditable className="mono small" value={p.repo_path} placeholder="Choose a folder" onSave={(v) => upd(p, { repo_path: v || null })} ariaLabel="repo path" />
-            <InlineEditable className="mono small" value={p.github} placeholder="owner/repo" onSave={(v) => upd(p, { github: v || null })} ariaLabel="github" />
-            <select className="select select-sm" value={p.default_priority} onChange={(e) => upd(p, { default_priority: e.target.value as Priority })} aria-label="Default priority">
-              {PRIORITIES.map((x) => (
-                <option key={x} value={x}>
-                  {PRIORITY_LABELS[x]}
-                </option>
-              ))}
-            </select>
-            <IconButton
-              label={`Delete ${p.name}`}
-              onClick={async () => {
-                if (!window.confirm(`Delete the project “${p.name}”? Its ${p.open_count} open tasks stay; they just lose this project.`)) return;
-                try {
-                  await call("deleteProject", p.key);
-                } catch (e) {
-                  toastError(e);
-                }
-              }}
-            >
-              <Trash size={14} />
-            </IconButton>
-          </div>
-        ))}
-      </div>
-      <h3>Add a project</h3>
+      <p className="muted small">Projects are labels for your tasks. A task can have several, and typing a new name on a task creates one.</p>
       <ProjectForm />
+      <div className="proj-list">
+        {projects.map((p) => (
+          <ProjectRow key={p.key} p={p} />
+        ))}
+        {projects.length === 0 && <p className="muted small">No projects yet.</p>}
+      </div>
     </div>
   );
 }

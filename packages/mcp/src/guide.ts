@@ -67,7 +67,7 @@ When you start working on a task, call \`start_session\` (it shows "agent workin
 }
 
 export function taskMarkdown(t: Task): string {
-  const lines = [`# ${t.id} · ${t.title}`, "", `Lane: ${t.lane} · Priority: ${t.priority} · Project: ${t.project ?? "—"}${t.waiting_on ? ` · Waiting on: ${t.waiting_on}` : ""}`];
+  const lines = [`# ${t.id} · ${t.title}`, "", `Status: ${t.lane} · Priority: ${t.priority} · Project: ${t.project ?? "—"}${t.waiting_on ? ` · Waiting on: ${t.waiting_on}` : ""}`];
   if (t.tags.length) lines.push(`Tags: ${t.tags.join(", ")}`);
   if (t.next_action) lines.push(`Next action (${t.next_action.owner}${t.next_action.who ? `: ${t.next_action.who}` : ""}): ${t.next_action.what}`);
   lines.push("", "## Goal", t.goal ?? "_missing_", "", "## Done when", t.done_when ?? "_missing_");

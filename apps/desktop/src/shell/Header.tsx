@@ -18,6 +18,7 @@ export function Header({ title, icon, view, onView, extra, showFilter = true, do
       </div>
       <div className="spacer" data-tauri-drag-region />
       {extra}
+      {doneToggle && <DoneToggle />}
       {view && onView && (
         <div className="view-switch">
           <Segmented
@@ -31,7 +32,6 @@ export function Header({ title, icon, view, onView, extra, showFilter = true, do
           />
         </div>
       )}
-      {doneToggle && <DoneToggle />}
       {showFilter && <FilterMenu />}
       <Button variant="primary" size="sm" icon={<Plus size={14} strokeWidth={2} />} kbd={`${MOD}N`} onClick={() => openNewTask(newTaskDefaults ?? {})} data-testid="new-task-btn">
         New task

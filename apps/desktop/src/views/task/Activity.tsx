@@ -2,11 +2,11 @@
 import type { ContextKind, ContextRow, LinkRow, Task } from "@mellow/core/types";
 import { FileText, GitBranch, GitPullRequest, Hash, Link, Plus, Trash, Video, X } from "lucide-react";
 import { forwardRef, useImperativeHandle, useRef, useState } from "react";
-import { Sparkle } from "../../components/icons";
+import { PrIcon, Sparkle } from "../../components/icons";
 import { InlineEditable } from "../../components/InlineEditable";
 import { Avatar, Button, Checkbox, Chip, IconButton } from "../../components/ui";
 import { call } from "../../lib/engine";
-import { actorStyle, CONTEXT_LABELS, linkKindFromUrl, MOD, PR_STATE_LABELS, prStateVar, prTitleFromUrl, stamp } from "../../lib/format";
+import { actorStyle, CONTEXT_LABELS, linkKindFromUrl, MOD, PR_STATE_LABELS, prTitleFromUrl, stamp } from "../../lib/format";
 import { openUrl } from "../../lib/native";
 import { toast, toastError } from "../../lib/toast";
 import { reopenQuestion } from "../../lib/actions";
@@ -27,11 +27,10 @@ export function LinkChip({ link, onRemove }: { link: LinkRow; onRemove?: () => v
   return (
     <span className="link-chip" title={link.url}>
       <button type="button" className="link-chip-main" onClick={() => void openUrl(link.url)}>
-        {LINK_ICON[link.kind] ?? LINK_ICON.other}
+        {link.kind === "pr" ? <PrIcon state={link.state} /> : (LINK_ICON[link.kind] ?? LINK_ICON.other)}
         <span className="link-chip-title">{link.title}</span>
         {link.kind === "pr" && (
           <>
-            <span className="pr-dot" style={{ background: prStateVar(link.state) }} />
             <span className="muted small">{link.state ? PR_STATE_LABELS[link.state] : ""}</span>
           </>
         )}

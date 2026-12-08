@@ -41,7 +41,7 @@ export const PR_STATE_LABELS: Record<PrState, string> = {
   closed: "Closed",
 };
 export const prStateVar = (s: PrState | null | undefined) =>
-  s === "merged" ? "var(--pr-merged)" : s === "changes" ? "var(--pr-changes)" : s === "draft" || s === "closed" ? "var(--pr-draft)" : s === "approved" ? "var(--pr-open)" : s === "open" ? "var(--pr-review)" : "var(--text-4)";
+  s === "merged" ? "var(--pr-merged)" : s === "changes" ? "var(--pr-changes)" : s === "draft" ? "var(--pr-draft)" : s === "closed" ? "var(--pr-closed)" : s === "open" || s === "approved" ? "var(--pr-open)" : "var(--text-4)";
 
 /** Task field names as people say them ("lane" → "Status"). */
 const FIELD_LABELS: Record<string, string> = {
@@ -161,4 +161,23 @@ export function isTypingTarget(t: EventTarget | null): boolean {
   if (!el) return false;
   const tag = el.tagName;
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
+}
+
+/** A proposed change as one short line: "Move to Waiting on Maya", "Set priority to High, rename". */
+export function summarizeChanges(changes: Record<string, { from?: unknown; to?: unknown }>): string {
+  const to = (k: string) => changes[k]?.to;
+  const parts: string[] = [];
+  const lane = to("lane") as Lane | undefined;
+  const waiting = to("waiting_on") as string | null | undefined;
+  if (lane) parts.push(`Move to ${LANE_LABELS[lane] ?? lane}${lane === "waiting" && waiting ? ` on ${waiting}` : ""}`);
+  else if (waiting) parts.push(`Waiting on ${waiting}`);
+  else if ("waiting_on" in changes) parts.push("No longer waiting");
+  const pr = to("priority") as Priority | undefined;
+  if (pr) parts.push(`${parts.length ? "priority" : "Priority"} ${PRIORITY_LABELS[pr]?.toLowerCase() ?? pr}`);
+  const projs = (to("projects") as string[] | undefined) ?? (to("project") ? [to("project") as string] : undefined);
+  if (projs) parts.push(projs.length ? `${parts.length ? "tag" : "Tag"} ${projs.join(", ")}` : parts.length ? "remove projects" : "Remove projects");
+  if ("title" in changes) parts.push(parts.length ? "rename" : `Rename to “${String(to("title") ?? "")}”`);
+  if ("goal" in changes) parts.push(parts.length ? "new goal" : "Update the goal");
+  if ("done_when" in changes) parts.push(parts.length ? "new done-when" : "Update when it's done");
+  return parts.join(", ");
 }

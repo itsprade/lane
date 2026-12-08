@@ -289,10 +289,18 @@ input.detail-title { font-size: 24px; }
 .tr { display: grid; align-items: center; gap: 12px; min-height: 38px; padding: 4px 12px; border-bottom: 1px solid var(--border-1); }
 .tr:last-child { border-bottom: 0; }
 .th { background: var(--surface-1); font-size: 11px; color: var(--text-4); font-weight: 500; min-height: 30px; }
-.projects-table .tr { grid-template-columns: 90px 1fr 1.3fr 1fr 120px 28px; }
 .calls-table .tr { grid-template-columns: 110px 1fr 100px 80px 1fr; }
 .trust-table .tr { grid-template-columns: 1fr auto; }
-.project-form { display: grid; grid-template-columns: 90px 1fr 1.3fr 1fr auto; gap: 8px; align-items: center; }
+.project-form { display: flex; gap: 8px; align-items: center; margin: 14px 0 12px; max-width: 420px; }
+.project-form .input { flex: 1; }
+.proj-list { border: 1px solid var(--border-2); border-radius: var(--r-xl); background: var(--surface-1); }
+.proj-item + .proj-item { border-top: 1px solid var(--border-1); }
+.proj-line { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 14px; min-height: 44px; }
+.proj-line .proj-name { flex: 1; min-width: 0; font-weight: 500; }
+.proj-info { position: relative; display: inline-flex; color: var(--text-4); cursor: help; outline: none; }
+.proj-info::after { content: attr(data-tip); position: absolute; right: -6px; bottom: calc(100% + 8px); white-space: pre; font: 11.5px/1.5 var(--font-mono); color: var(--text-1); background: var(--surface-menu); border: 1px solid var(--border-menu); border-radius: var(--r-md); padding: 6px 9px; box-shadow: var(--shadow-menu); opacity: 0; transform: translateY(2px); pointer-events: none; transition: opacity 120ms ease, transform 120ms ease; z-index: 20; }
+.proj-info:is(:hover, :focus-visible)::after { opacity: 1; transform: none; }
+.proj-info:hover { color: var(--text-2); }
 .kv { display: grid; grid-template-columns: 90px 1fr; gap: 4px 12px; margin: 12px 0; color: var(--text-3); }
 .field-block { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
 .agent-sees { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; line-height: 1.5; max-width: 62ch; }
@@ -611,7 +619,7 @@ body.board-dragging, body.board-dragging * { cursor: grabbing !important; user-s
 
 .inbox-row .ir-head { background: linear-gradient(90deg, color-mix(in srgb, var(--g1) 9%, transparent), color-mix(in srgb, var(--g2) 4%, transparent) 45%, transparent 80%); }
 .inbox-row { transition: border-color 160ms ease, box-shadow 200ms ease, background 160ms ease; }
-.inbox-row:hover { border-color: color-mix(in srgb, var(--g1) 30%, var(--border-3)); box-shadow: 0 6px 20px -14px color-mix(in srgb, var(--g1) 60%, transparent); }
+.inbox-row:hover { border-color: color-mix(in srgb, var(--g1) 30%, var(--border-3)); }
 .inbox-row.selected {
   border-color: transparent;
   background: linear-gradient(var(--surface-1), var(--surface-1)) padding-box, linear-gradient(120deg, var(--g1), var(--g2)) border-box;
@@ -678,3 +686,69 @@ body.board-dragging, body.board-dragging * { cursor: grabbing !important; user-s
 .projects-picker-empty { padding: 6px 8px; }
 .pp-check { width: 16px; height: 16px; border-radius: 4px; border: 1px solid var(--border-3); display: inline-flex; align-items: center; justify-content: center; flex: none; color: var(--text-3); }
 .pp-check.on { background: var(--brand-solid); border-color: var(--brand-solid); color: var(--on-brand); }
+
+/* ── Rounder surfaces ─────────────────────────────────────────────── */
+/* List rows: no full-width rules; hover and focus are rounded pills. */
+.task-row { border-bottom: 0; border-radius: var(--r-md); }
+.task-row + .task-row, .plan-row + .plan-row { margin-top: 1px; }
+.task-row:hover { background: var(--hover); }
+
+/* Inbox cards: softer corners; the tinted header follows the top corners. */
+.inbox-row { border-radius: var(--r-xl); }
+.inbox-row .ir-head { border-radius: calc(var(--r-xl) - 1px) calc(var(--r-xl) - 1px) 0 0; }
+.inbox-row + .inbox-row { margin-top: 8px; }
+
+/* Agent sessions page: one card per run, title + Open, one meta line, a 2-line summary. */
+.sessions .session-row {
+  background: var(--surface-1); border: 1px solid var(--border-2); border-radius: var(--r-xl);
+  padding: 12px 14px; column-gap: 10px; row-gap: 6px; transition: border-color 160ms ease;
+}
+.sessions .session-row + .session-row { margin-top: 8px; }
+.sessions .session-row:hover { background: var(--surface-1); border-color: var(--border-3); }
+.sessions .session-row > .avatar { align-self: start; margin-top: 2px; }
+.sessions .session-task { font-size: 13.5px; }
+.sessions .session-actions { align-self: start; }
+.sessions .session-summary { grid-column: 2 / -1; font-size: 12.5px; color: var(--text-3); }
+.sessions .session-summary .clamped { -webkit-line-clamp: 2; }
+.sessions .session-row.live { border-color: color-mix(in srgb, var(--lane-progress) 35%, var(--border-2)); }
+.sessions-head { font-size: 12px; font-weight: 500; color: var(--text-3); text-transform: none; }
+
+/* ── Header with a soft edge: content scrolls under it and fades out through a graded blur ── */
+.page > .header:is(:has(+ .page-body), :has(+ .settings), :has(+ .detail)) { position: absolute; top: 0; left: 0; right: 0; z-index: 6; background: none; border-bottom-color: transparent; }
+.page > .header:is(:has(+ .page-body), :has(+ .settings), :has(+ .detail))::before { content: ""; position: absolute; inset: 0 0 -28px 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(to bottom, var(--bg-app) 0%, color-mix(in srgb, var(--bg-app) 85%, transparent) 45%, color-mix(in srgb, var(--bg-app) 40%, transparent) 75%, transparent 100%);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 50%, transparent 100%); mask-image: linear-gradient(to bottom, #000 0%, #000 50%, transparent 100%); }
+.page > .header + .page-body { padding-top: var(--header-h); scroll-padding-top: var(--header-h); }
+
+/* ── Calm inbox cards: title + actions, why, one quiet meta line ── */
+.inbox-row .ir-head, [data-theme="light"] .inbox-row .ir-head { background: none; border-bottom: 0; padding: 12px 14px 0; gap: 10px; }
+.inbox-row > .ir-main { padding: 4px 14px 12px 41px; gap: 10px; }
+.inbox-row.no-select > .ir-main { padding-left: 14px; }
+.ir-head .ir-text { font-size: 13.5px; }
+.ir-head .task-id { font-size: 11px; }
+.ir-head .ir-actions { margin: -2px 0; }
+.ir-item { gap: 12px; }
+.ir-item-main { gap: 4px; }
+.ir-item + .ir-item { padding-top: 10px; border-top: 1px solid var(--border-1); }
+.ir-why { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-2); }
+.ir-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 0; font-size: 11.5px; color: var(--text-4); line-height: 20px; }
+.ir-meta > * + *::before { content: "·"; margin: 0 6px; color: var(--text-4); }
+.ir-meta a { color: var(--text-3); text-decoration: none; }
+.ir-meta a:hover { color: var(--text-2); text-decoration: underline; text-underline-offset: 2px; }
+.ir-unsure { color: var(--warning-text, var(--text-3)); }
+.ir-proj { display: inline-flex; align-items: center; background: none; border: 0; padding: 0 6px; margin: 0 -6px; border-radius: var(--r-sm, 6px); font: inherit; color: var(--text-3); cursor: pointer; }
+.ir-proj:hover { background: var(--hover); color: var(--text-2); }
+.ir-meta > .ir-proj + *::before, .ir-meta > div:first-child + *::before { margin-left: 0; }
+.inbox-group-title::before { content: none; }
+.inbox-group-head .nav-count { background: var(--hover); color: var(--text-3); }
+.inbox-row:hover { border-color: var(--border-3); }
+.ir-change { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-1); }
+.ir-pr { display: inline-flex; align-items: center; gap: 5px; color: var(--text-3); text-decoration: none; }
+.ir-pr:hover { color: var(--text-2); }
+/* Settings and a task's page: the main column scrolls under the header; the side columns start below it. */
+.page > .header + .settings > .settings-nav, .page > .header + .detail > .right-panel { margin-top: var(--header-h); }
+.page > .header + .settings > .settings-body { padding-top: calc(var(--header-h) + 24px); scroll-padding-top: var(--header-h); }
+.page > .header + .detail > .detail-main { padding-top: var(--header-h); scroll-padding-top: var(--header-h); }
+/* Board columns: cards fade out softly under the column title. */
+.board-col-body { padding-top: 6px; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12px); mask-image: linear-gradient(to bottom, transparent 0, #000 12px); }
