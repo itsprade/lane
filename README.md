@@ -10,7 +10,7 @@ A local-first Mac app for tracking tasks and the PRs attached to them, operated 
 
 ## Install
 
-Download the DMG from Releases, or:
+Download `Lane_<version>_universal.dmg` from [Releases](https://github.com/itsprade/lane/releases) (Apple silicon and Intel, macOS 13+), or:
 
 ```bash
 brew install --cask OWNER/tap/lane
@@ -106,7 +106,7 @@ After the PR merges:
 git switch main && git pull && git tag v0.1.0-beta.2 && git push origin v0.1.0-beta.2
 ```
 
-The tag starts `.github/workflows/release.yml`. It builds the sidecar and the app for Apple silicon and Intel, and drafts a GitHub release with both DMGs. Tags with a suffix (`-beta.n`, `-rc.n`) are marked pre-release. Review the draft on GitHub and publish it.
+The tag starts `.github/workflows/release.yml`. It builds one universal app (Apple silicon and Intel in one bundle), signs and notarises it, and drafts a GitHub release with `Lane_<version>_universal.dmg`. To build that locally: `bun packages/mcp/scripts/build.ts darwin-universal && bun run --cwd apps/desktop tauri build --target universal-apple-darwin` (needs `rustup target add x86_64-apple-darwin`). Tags with a suffix (`-beta.n`, `-rc.n`) are marked pre-release. Review the draft on GitHub and publish it.
 
 `src-tauri/Entitlements.plist` grants JIT and writable executable memory because the `lane-mcp` sidecar is a `bun build --compile` binary, and JavaScriptCore crashes without them under the hardened runtime. Keep that file free of XML comments: `codesign` rejects them.
 
