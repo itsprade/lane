@@ -92,6 +92,8 @@ export type Settings = {
   github_login: string | null;
   /** Other GitHub owners (orgs or people) Lane may pull from. Everything else is ignored. */
   github_owners: string[];
+  /** Also count review requests sent to a team you're on (off: only requests to you by name). */
+  github_team_reviews: boolean;
   /** What Lane calls you ("Good morning, Pradeep"). Null: your Mac account's name. */
   user_name: string | null;
 };

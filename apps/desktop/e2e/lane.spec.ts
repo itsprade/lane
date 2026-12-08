@@ -55,8 +55,10 @@ test("inbox: bulk approve, then undo", async ({ page, request }) => {
   await page.goto("/#/inbox");
   const rows = page.locator('[data-bucket="approve"] [data-testid="inbox-row"]');
   await expect(rows).toHaveCount(2);
-  // Approve group is preselected.
+  // Nothing is preselected: the bulk bar only shows once you pick.
   const bar = page.getByTestId("bulk-bar");
+  await expect(bar).toBeHidden();
+  await page.getByLabel("Select all in Approve").click();
   await expect(bar).toContainText("2 selected");
   await bar.getByRole("button", { name: "Approve 2" }).click();
 

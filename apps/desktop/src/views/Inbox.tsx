@@ -1,7 +1,7 @@
 // Inbox (Flow-03): buckets, multi-select, bulk approve, 30 s undo.
 import type { Bucket, InboxItem, Project, Proposal } from "@lane/core/types";
 import { Check, ChevronDown, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ProjectDot, Sparkle, StatusIcon, NavIcon } from "../components/icons";
 import { Dropdown, MenuList } from "../components/Menu";
 import { AnswerForm, ChangeList } from "../components/Suggestion";
@@ -76,24 +76,15 @@ export function InboxPage() {
   const [anchor, setAnchor] = useState<string | null>(null);
   const [focus, setFocus] = useState<string | null>(null);
   const [applied, setApplied] = useState<{ count: number; undoIds: number[]; until: number } | null>(null);
-  const seen = useRef<Set<string>>(new Set());
 
-  // Approve group is preselected: new approvable proposals in "approve" get selected once.
+  // Nothing starts selected: you pick what to approve. Drop keys for items that have left the inbox.
   useEffect(() => {
     if (!q.data) return;
-    const add: string[] = [];
-    // Only what's on screen: suggestions waiting behind a question get picked up once they show.
-    for (const it of flat) {
-      if (seen.current.has(it.key)) continue;
-      seen.current.add(it.key);
-      if (it.bucket === "approve" && it.type === "proposal" && approvable(it.proposal, projects)) add.push(it.key);
-    }
     setSelected((s) => {
       const n = new Set([...s].filter((k) => byKey.has(k)));
-      for (const k of add) n.add(k);
-      return n.size === s.size && [...n].every((k) => s.has(k)) ? s : n;
+      return n.size === s.size ? s : n;
     });
-  }, [q.data, flat, byKey, projects]);
+  }, [q.data, byKey]);
 
   // Undo bar countdown.
   const [, tick] = useState(0);

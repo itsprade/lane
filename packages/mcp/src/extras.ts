@@ -15,6 +15,8 @@ import {
   EnrichRunner,
   fetchLogin,
   fetchOrgs,
+  formatLeads,
+  GITHUB_DAYS,
   handoffScript,
   resumeScript,
   mcpCommands,
@@ -128,12 +130,14 @@ export function createExtras(lane: LaneService, emit: (event: string, data: unkn
     run,
     bins,
     emit: (s) => emit("sync", s),
-    prompt: (since) => {
+    prompt: ({ since, first, leads }) => {
       // Tell the agent which of its own connectors to use: Slack / meetings follow Lane's settings.
       const { sources } = lane.getSettings();
       const skip = [!sources.slack && "Slack", !sources.meetings && "meeting notes"].filter(Boolean) as string[];
-      const note = skip.length ? `\n\nThe user turned off ${skip.join(" and ")} in Lane's settings: skip ${skip.length > 1 ? "them" : "it"} in step 5.` : "";
-      return renderPrompt("morning_sync", { since }) + note;
+      const note = skip.length ? `\n\nThe user turned off ${skip.join(" and ")} in Lane's settings: skip ${skip.length > 1 ? "them" : "it"}.` : "";
+      const list = formatLeads(leads);
+      const body = first ? renderPrompt("bootstrap", { days: GITHUB_DAYS, leads: list }) : renderPrompt("morning_sync", { since, leads: list });
+      return body + note;
     },
   });
 

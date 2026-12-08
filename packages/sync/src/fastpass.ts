@@ -2,8 +2,8 @@
 import { pathToFileURL } from "node:url";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
-import { githubOwnerAllowed, LaneError, type LaneService, type Priority, type Project, type Proposal, type SyncFound, type SyncSourceStatus } from "@lane/core";
-import { decideForTask, fetchLogin, fetchMyOpenPrsAnywhere, fetchMyPrs, fetchPr, fetchReviewRequests, ghAuthProblem, prKey, prState, reviewers, type GhPr, type GhSearchPr } from "./github.ts";
+import { githubOwnerAllowed, LaneError, type LaneService, type Project, type Proposal, type SyncFound, type SyncSourceStatus } from "@lane/core";
+import { decideForTask, fetchAssignedIssues, fetchLogin, fetchMyOpenPrsAnywhere, fetchMyPrs, fetchPr, fetchReviewRequests, ghAuthProblem, prKey, prState, reviewers, type GhPr, type GhSearchPr } from "./github.ts";
 import { branchTitle, hasRecentCommits, readBranches, recentBranches, taskIdsInBranch } from "./git.ts";
 import { scanRepos } from "./repos.ts";
 import { mapLimit, type Runner } from "./run.ts";
@@ -19,6 +19,8 @@ export type FastPassOptions = {
   now?: Date;
   /** Branch window (days). */
   branchDays?: number;
+  /** GitHub window (days): PRs and issues with no activity for longer are left out. */
+  githubDays?: number;
   /** Folders to look for repos in; repos with my recent commits become projects. Omit to skip. */
   scanDirs?: string[];
   /** "Recent" for project discovery (days). */
@@ -28,7 +30,15 @@ export type FastPassOptions = {
   isCancelled?: () => boolean;
 };
 
-export type FastPassResult = { found: SyncFound[]; sources: SyncSourceStatus[]; errors: string[]; skipped_duplicates: number };
+export type FastPassResult = {
+  /** Status updates on existing tasks (PR merged, review requested…). */
+  found: SyncFound[];
+  /** New work for the agent to turn into tasks. */
+  leads: Lead[];
+  sources: SyncSourceStatus[];
+  errors: string[];
+  skipped_duplicates: number;
+};
 
 type Ctx = {
   lane: LaneService;
@@ -39,7 +49,15 @@ type Ctx = {
   onFound?: (f: SyncFound) => void;
   /** Local checkouts by lower-cased "owner/repo", so GitHub-discovered projects get a repo_path. */
   localByGithub: Map<string, string>;
+  /** Start of the GitHub window, ISO. Only items active since then are listed. */
+  since: string;
+  leads: Lead[];
 };
+
+/** How far back Get updates looks on GitHub. */
+export const GITHUB_DAYS = 45;
+
+const activeSince = (ctx: Ctx, at: string | null | undefined) => !at || at >= ctx.since;
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
@@ -67,6 +85,15 @@ export function taskForPr(lane: LaneService, url: string): string | null {
   // Search reports one link per task; fall back to the full task for multi-link tasks.
   for (const h of lane.search(url, true)) {
     if (h.matched === "link" && lane.getTask(h.id).links.some((l) => prKey(l.url) === key)) return h.id;
+  }
+  return null;
+}
+
+/** Task already holding this exact link URL (issues; PRs go through taskForPr). */
+function taskForUrl(lane: LaneService, url: string): string | null {
+  const want = url.replace(/\/+$/, "").toLowerCase();
+  for (const h of lane.search(url, true)) {
+    if (h.matched === "link" && lane.getTask(h.id).links.some((l) => l.url.replace(/\/+$/, "").toLowerCase() === want)) return h.id;
   }
   return null;
 }
@@ -100,6 +127,7 @@ export type GithubData = {
   /** Any PR fetched, by prKey. */
   prs: Map<string, GhPr>;
   reviewRequests: GhSearchPr[];
+  issues: GhSearchPr[];
 };
 
 /** Linked PRs on active tasks → lane proposals + link state. */
@@ -123,7 +151,7 @@ export function applyLinkedPrs(ctx: Ctx, data: GithubData): number {
         }
       }
     }
-    const d = decideForTask({ lane: task.lane, waiting_on: task.waiting_on }, prs);
+    const d = decideForTask({ lane: task.lane, waiting_on: task.waiting_on }, prs, ctx.now);
     if (!d) continue;
     if (alreadyProposed(task.proposals, d.decision.changes)) continue;
     // Source = the URL exactly as linked, so core marks it a safe PR-event change.
@@ -138,70 +166,77 @@ export function applyLinkedPrs(ctx: Ctx, data: GithubData): number {
   return checked;
 }
 
-/** My open PRs with no task → propose_task. */
-export function applyMyPrs(ctx: Ctx, project: Project, prs: GhPr[]) {
+// ───────────────────────────── Leads ─────────────────────────────
+// New work is never turned into tasks here. The fast pass only lists what it found (leads); the user's
+// agent reads them next to Slack and meeting notes and writes proper tasks, grouping what belongs together.
+
+/** Something new the agent should look at: not linked to any task yet. */
+export type Lead = {
+  kind: "my_pr" | "review" | "issue" | "branch";
+  title: string;
+  /** PR / issue / branch URL; a file:// URL for a local-only branch. */
+  url: string;
+  /** "owner/repo" on GitHub, or the folder name for a local-only repo. */
+  repo: string;
+  /** Project key when the repo is a Lane project. */
+  project: string | null;
+  /** Facts in a few words: state, who, age. */
+  detail: string;
+  updated_at: string | null;
+};
+
+const addLead = (ctx: Ctx, l: Lead) => {
+  if (!ctx.leads.some((x) => x.url === l.url)) ctx.leads.push(l);
+};
+const projectFor = (projects: Project[], repo: string) => projects.find((p) => p.github && p.github.toLowerCase() === repo.toLowerCase()) ?? null;
+const ageText = (ctx: Ctx, at: string | null | undefined) => {
+  if (!at) return "";
+  const d = Math.floor((ctx.now.getTime() - Date.parse(at)) / 86_400_000);
+  return d <= 0 ? "today" : d === 1 ? "1 day ago" : `${d} days ago`;
+};
+
+/** My open PRs with no task. */
+export function leadsFromMyPrs(ctx: Ctx, project: Project, prs: GhPr[]) {
   for (const pr of prs) {
-    if (pr.state !== "OPEN") continue;
+    if (pr.state !== "OPEN" || !activeSince(ctx, pr.updatedAt)) continue;
     if (taskForPr(ctx.lane, pr.url)) continue;
     const who = pr.isDraft ? [] : reviewers(pr);
-    const lane = who.length ? "waiting" : "in_progress";
-    const why = pr.isDraft ? "draft" : who.length ? `review requested from ${who.join(", ")}` : prState(pr) === "changes" ? "changes requested" : "open";
-    propose(
-      ctx,
-      () =>
-        ctx.lane.proposeTask(
-          {
-            title: pr.title,
-            project: project.key,
-            priority: project.default_priority,
-            lane,
-            waiting_on: who.length ? who.join(", ") : null,
-            links: [{ kind: "pr", url: pr.url, title: pr.title, state: prState(pr) }],
-            reason: `My PR #${pr.number} in ${project.github} has no task (${why})`,
-            source: { url: pr.url, title: `PR #${pr.number}`, kind: "github" },
-            confidence: "high",
-          },
-          GITHUB_ACTOR,
-        ).proposal,
-      "github",
-      pr.title,
-    );
+    const state = pr.isDraft ? "draft" : who.length ? `waiting for review from ${who.join(", ")}` : prState(pr) === "changes" ? "changes requested" : prState(pr) === "approved" ? "approved" : "open";
+    addLead(ctx, { kind: "my_pr", title: pr.title, url: pr.url, repo: project.github!, project: project.key, detail: `your PR #${pr.number}, ${state}, opened ${ageText(ctx, pr.createdAt)}`, updated_at: pr.updatedAt ?? null });
   }
 }
 
-/** Review requested of me → "Review: <title>", high if requested more than a day ago. */
-export function applyReviewRequests(ctx: Ctx, items: GhSearchPr[], projects: Project[]) {
+/** Reviews asked of me with no task. */
+export function leadsFromReviews(ctx: Ctx, items: GhSearchPr[], projects: Project[]) {
   for (const pr of items) {
     if (taskForPr(ctx.lane, pr.url)) continue;
     const repo = pr.repository?.nameWithOwner ?? prKey(pr.url)?.split("#")[0] ?? "";
-    const project = projects.find((p) => p.github && p.github.toLowerCase() === repo.toLowerCase()) ?? null;
-    // The fast pass works per project (§7): review requests in repos Lane doesn't track are noise
-    // (bots, other teams). The deep agent pass can still raise them with judgement.
-    if (!project) continue;
-    // gh search has no "requested at": the PR's age is the closest honest signal.
-    const ageDays = pr.createdAt ? (ctx.now.getTime() - Date.parse(pr.createdAt)) / 86_400_000 : 0;
-    const priority: Priority = ageDays > 1 ? "high" : (project?.default_priority ?? "medium");
-    const title = `Review: ${pr.title}`;
-    propose(
-      ctx,
-      () =>
-        ctx.lane.proposeTask(
-          {
-            title,
-            project: project?.key ?? null,
-            priority,
-            lane: "backlog",
-            tags: ["review"],
-            links: [{ kind: "pr", url: pr.url, title: pr.title, state: pr.isDraft ? "draft" : "open" }],
-            reason: `${pr.author?.login ?? "Someone"} requested your review on ${repo}#${pr.number}${ageDays > 1 ? ` (open ${Math.floor(ageDays)} days)` : ""}`,
-            source: { url: pr.url, title: `PR #${pr.number}`, kind: "github" },
-            confidence: "high",
-          },
-          GITHUB_ACTOR,
-        ).proposal,
-      "github",
-      title,
-    );
+    addLead(ctx, {
+      kind: "review",
+      title: pr.title,
+      url: pr.url,
+      repo,
+      project: projectFor(projects, repo)?.key ?? null,
+      detail: `${pr.author?.login ?? "someone"} asked you to review PR #${pr.number}${pr.isDraft ? " (draft)" : ""}, opened ${ageText(ctx, pr.createdAt)}`,
+      updated_at: pr.updatedAt ?? null,
+    });
+  }
+}
+
+/** Issues assigned to me with no task. */
+export function leadsFromIssues(ctx: Ctx, items: GhSearchPr[], projects: Project[]) {
+  for (const issue of items) {
+    if (taskForUrl(ctx.lane, issue.url)) continue;
+    const repo = issue.repository?.nameWithOwner ?? "";
+    addLead(ctx, {
+      kind: "issue",
+      title: issue.title,
+      url: issue.url,
+      repo,
+      project: projectFor(projects, repo)?.key ?? null,
+      detail: `issue #${issue.number} assigned to you${issue.author?.login ? `, opened by ${issue.author.login}` : ""} ${ageText(ctx, issue.createdAt)}`,
+      updated_at: issue.updatedAt ?? null,
+    });
   }
 }
 
@@ -211,27 +246,32 @@ async function githubPass(ctx: Ctx, opts: FastPassOptions): Promise<{ data: Gith
   const auth = await ghAuthProblem(opts.run, opts.gh);
   if (auth) return { data: null, status: { ...base, state: "skipped", detail: auth } };
   const gh = opts.gh;
-  const data: GithubData = { myPrs: new Map(), prs: new Map(), reviewRequests: [] };
+  const data: GithubData = { myPrs: new Map(), prs: new Map(), reviewRequests: [], issues: [] };
   const errors: string[] = [];
   const allowed = (repo: string | null | undefined) => !!repo && githubOwnerAllowed(repo, ctx.lane.getSettings());
   const repoOf = (p: GhSearchPr) => p.repository?.nameWithOwner ?? prKey(p.url)?.split("#")[0];
   let ignored = 0;
   const keep = (list: GhSearchPr[]) => list.filter((p) => (allowed(repoOf(p)) ? true : (ignored++, false)));
-  // Repos where I have open PRs or someone wants my review become projects on their own.
-  const [allReviews, allAuthored] = await Promise.all([
-    fetchReviewRequests(opts.run, gh).catch((e: Error) => {
+  // Only things I'm directly part of: my PRs, reviews asked of me by name (teams only if Settings says so),
+  // issues assigned to me. All within the window, so stale requests don't flood the first run.
+  const since = ctx.since.slice(0, 10);
+  const teams = ctx.lane.getSettings().github_team_reviews;
+  const safe = (p: Promise<GhSearchPr[]>) =>
+    p.catch((e: Error) => {
       errors.push(e.message);
       return [] as GhSearchPr[];
-    }),
-    fetchMyOpenPrsAnywhere(opts.run, gh).catch((e: Error) => {
-      errors.push(e.message);
-      return [] as GhSearchPr[];
-    }),
+    });
+  const [allReviews, allAuthored, allIssues] = await Promise.all([
+    safe(fetchReviewRequests(opts.run, gh, { since, teams })),
+    safe(fetchMyOpenPrsAnywhere(opts.run, gh, { since })),
+    safe(fetchAssignedIssues(opts.run, gh, { since })),
   ]);
   const reviews = keep(allReviews);
   const authored = keep(allAuthored);
+  const issues = keep(allIssues);
+  // Repos where I have open PRs become projects; review requests and issues never add one.
   const added: string[] = [];
-  for (const repo of new Set([...authored, ...reviews].map(repoOf).filter((r): r is string => !!r))) {
+  for (const repo of new Set(authored.map(repoOf).filter((r): r is string => !!r))) {
     const k = adoptRepo(ctx, { github: repo });
     if (k) added.push(k);
   }
@@ -251,6 +291,7 @@ async function githubPass(ctx: Ctx, opts: FastPassOptions): Promise<{ data: Gith
     for (const pr of prs) data.prs.set(prKey(pr.url)!, pr);
   }
   data.reviewRequests = reviews;
+  data.issues = issues;
   // Linked PRs not covered by the lists above.
   const missing = new Map<string, string>();
   for (const s of ctx.lane.listTasks({ lane: ["backlog", "in_progress", "waiting"], has_pr: true })) {
@@ -268,18 +309,22 @@ async function githubPass(ctx: Ctx, opts: FastPassOptions): Promise<{ data: Gith
   });
   ctx.errors.push(...errors);
   const before = ctx.found.length;
+  const leadsBefore = ctx.leads.length;
   const checked = applyLinkedPrs(ctx, data);
   for (const p of projects) {
     const prs = p.github && allowed(p.github) ? data.myPrs.get(p.github.toLowerCase()) : undefined;
-    if (prs) applyMyPrs(ctx, p, prs);
+    if (prs) leadsFromMyPrs(ctx, p, prs);
   }
-  applyReviewRequests(ctx, data.reviewRequests, projects);
+  leadsFromReviews(ctx, data.reviewRequests, projects);
+  leadsFromIssues(ctx, data.issues, projects);
   const n = ctx.found.length - before;
-  const parts = [plural(repos.length, "repo"), plural(checked, "linked PR"), plural(data.reviewRequests.length, "review request"), plural(n, "proposal")];
+  const parts = [plural(repos.length, "repo"), plural(checked, "linked PR")];
+  if (n) parts.push(plural(n, "update"));
+  parts.push(`${plural(ctx.leads.length - leadsBefore, "new item")} for your agent`);
   if (added.length) parts.push(`new project${added.length === 1 ? "" : "s"} ${added.join(", ")}`);
   if (ignored) parts.push(`skipped ${plural(ignored, "PR")} from other accounts`);
   if (errors.length) parts.push(`${errors.length} error${errors.length === 1 ? "" : "s"}: ${errors[0]}`);
-  const failedAll = errors.length > 0 && repos.length > 0 && data.myPrs.size === 0 && data.reviewRequests.length === 0;
+  const failedAll = errors.length > 0 && repos.length > 0 && data.myPrs.size === 0 && data.reviewRequests.length === 0 && data.issues.length === 0;
   return { data, status: { ...base, state: failedAll ? "error" : "done", detail: parts.join(" · ") } };
 }
 
@@ -291,7 +336,7 @@ async function gitPass(ctx: Ctx, opts: FastPassOptions, gh: GithubData | null, d
   const withRepo = ctx.lane.listProjects().filter((p) => p.repo_path);
   if (withRepo.length === 0) return { ...base, state: "done", detail: "No repos with your recent commits" };
   const days = opts.branchDays ?? 14;
-  const before = ctx.found.length;
+  const leadsBefore = ctx.leads.length;
   let seen = 0;
   const notes: string[] = [];
   const reads = await mapLimit(withRepo, 6, async (p) => {
@@ -326,32 +371,20 @@ async function gitPass(ctx: Ctx, opts: FastPassOptions, gh: GithubData | null, d
       if (ctx.lane.search(b.name, true).length > 0) continue;
       if (taskIdsInBranch(b.name).some((id) => ctx.lane.search(id, true).some((h) => h.matched === "id"))) continue;
       const remote = b.upstream?.startsWith("origin/") ? b.upstream.slice("origin/".length) : null;
-      const links =
-        p.github && remote ? [{ kind: "branch" as const, url: `https://github.com/${p.github}/tree/${remote.split("/").map(encodeURIComponent).join("/")}`, title: b.name }] : [];
-      const title = branchTitle(b.name);
-      propose(
-        ctx,
-        () =>
-          ctx.lane.proposeTask(
-            {
-              title,
-              project: p.key,
-              priority: p.default_priority,
-              lane: "in_progress",
-              links,
-              reason: `Branch ${b.name} in ${basename(p.repo_path!)} has commits since ${b.date.slice(0, 10)} (last: "${b.subject}") and no PR or task`,
-              source: { url: pathToFileURL(p.repo_path!).href, title: `${basename(p.repo_path!)}:${b.name}`, kind: "git" },
-              confidence: "medium",
-            },
-            GIT_ACTOR,
-          ).proposal,
-        "git",
-        title,
-      );
+      const url = p.github && remote ? `https://github.com/${p.github}/tree/${remote.split("/").map(encodeURIComponent).join("/")}` : `${pathToFileURL(p.repo_path!).href}#${encodeURIComponent(b.name)}`;
+      addLead(ctx, {
+        kind: "branch",
+        title: branchTitle(b.name),
+        url,
+        repo: p.github ?? basename(p.repo_path!),
+        project: p.key,
+        detail: `branch ${b.name} in ${p.repo_path}, no PR, last commit ${b.date.slice(0, 10)}: "${b.subject}"`,
+        updated_at: b.date,
+      });
     }
   }
-  const n = ctx.found.length - before;
-  const parts = [plural(withRepo.length, "repo"), `${seen} recent branch${seen === 1 ? "" : "es"}`, plural(n, "proposal")];
+  const n = ctx.leads.length - leadsBefore;
+  const parts = [plural(withRepo.length, "repo"), `${seen} recent branch${seen === 1 ? "" : "es"}`, `${n} new branch${n === 1 ? "" : "es"} for your agent`];
   if (discovered.length) parts.push(`new project${discovered.length === 1 ? "" : "s"} ${discovered.join(", ")}`);
   parts.push(...notes);
   return { ...base, state: "done", detail: parts.join(" · ") };
@@ -387,7 +420,9 @@ async function discoverLocal(ctx: Ctx, opts: FastPassOptions): Promise<string[]>
 // ───────────────────────────── entry ─────────────────────────────
 
 export async function fastPass(lane: LaneService, opts: FastPassOptions): Promise<FastPassResult> {
-  const ctx: Ctx = { lane, now: opts.now ?? lane.now(), found: [], errors: [], dup: { n: 0 }, onFound: opts.onFound, localByGithub: new Map() };
+  const now = opts.now ?? lane.now();
+  const since = new Date(now.getTime() - (opts.githubDays ?? GITHUB_DAYS) * 86_400_000).toISOString();
+  const ctx: Ctx = { lane, now, found: [], errors: [], dup: { n: 0 }, onFound: opts.onFound, localByGithub: new Map(), since, leads: [] };
   const sources = opts.sources ?? { github: true, local_repos: true };
   const out: SyncSourceStatus[] = [];
   const emit = (s: SyncSourceStatus) => {
@@ -413,7 +448,7 @@ export async function fastPass(lane: LaneService, opts: FastPassOptions): Promis
     out.push(emit(r.status));
   }
 
-  if (opts.isCancelled?.()) return { found: ctx.found, sources: out, errors: ctx.errors, skipped_duplicates: ctx.dup.n };
+  if (opts.isCancelled?.()) return { found: ctx.found, leads: ctx.leads, sources: out, errors: ctx.errors, skipped_duplicates: ctx.dup.n };
 
   if (!sources.local_repos) out.push(emit({ source: "local_repos", label: "Code on this Mac", state: "skipped", detail: "Off in Settings" }));
   else {
@@ -421,5 +456,16 @@ export async function fastPass(lane: LaneService, opts: FastPassOptions): Promis
     const s = await gitPass(ctx, opts, gh, discovered).catch((e: Error) => ({ source: "local_repos" as const, label: "Code on this Mac", state: "error" as const, detail: e.message }));
     out.push(emit(s));
   }
-  return { found: ctx.found, sources: out, errors: ctx.errors, skipped_duplicates: ctx.dup.n };
+  return { found: ctx.found, leads: ctx.leads, sources: out, errors: ctx.errors, skipped_duplicates: ctx.dup.n };
+}
+
+const LEAD_LABEL: Record<Lead["kind"], string> = { my_pr: "My PR", review: "Review for me", issue: "Issue for me", branch: "Branch" };
+
+/** Leads as the plain list the agent reads in its prompt. Capped so a huge backlog can't swamp it. */
+export function formatLeads(leads: Lead[], max = 80): string {
+  if (leads.length === 0) return "None: nothing new on GitHub or in my repos.";
+  const sorted = [...leads].sort((a, b) => String(b.updated_at ?? "").localeCompare(String(a.updated_at ?? "")));
+  const lines = sorted.slice(0, max).map((l) => `- ${LEAD_LABEL[l.kind]} · ${l.repo}${l.project ? ` (project ${l.project})` : ""} · "${l.title}" · ${l.detail} · ${l.url}`);
+  if (leads.length > max) lines.push(`- …and ${leads.length - max} older ones, left out.`);
+  return lines.join("\n");
 }

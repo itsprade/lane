@@ -59,7 +59,7 @@ export function SyncPage() {
         <div className="sync">
           {!started ? (
             <Empty center title="No updates yet" icon={<RefreshCw size={22} />}>
-              Lane checks GitHub, the code on this Mac and your agent for anything new. Nothing changes until you approve it.
+              Lane checks GitHub and the code on this Mac, then your agent reads Slack and meetings and turns what's new into tasks. Nothing changes until you approve it.
             </Empty>
           ) : (
             <>
@@ -76,7 +76,13 @@ export function SyncPage() {
                   const warn = src.state === "done" && hasErrors(src.detail);
                   const st = warn ? "warn" : src.state;
                   // Engine detail strings only help when something went wrong; a clean finish gets a plain summary.
-                  const detail = warn || src.state === "error" || src.state === "skipped" ? src.detail : src.state === "done" ? foundSummary(s.found.filter((f) => FROM[src.source]?.includes(f.from)).length) : null;
+                  const detail =
+                    warn || src.state === "error" || src.state === "skipped"
+                      ? src.detail
+                      : src.state === "done"
+                        ? foundSummary(s.found.filter((f) => FROM[src.source]?.includes(f.from)).length, src.source === "agent" ? null : forAgent(src.detail))
+                        : null;
+                  const connect = src.source === "agent" && src.state === "error" && /Connect .* in Settings/.test(src.detail ?? "");
                   return (
                     <div key={src.source} className={`sync-source st-${st}`}>
                       <span className="sync-state-icon">
@@ -91,6 +97,11 @@ export function SyncPage() {
                         </span>
                       )}
                       <span className="spacer" />
+                      {connect && (
+                        <Button size="sm" variant="ghost" onClick={() => navigate("#/settings/mcp")}>
+                          Connect
+                        </Button>
+                      )}
                       <span className={`sync-state-label st-${st}`}>{warn ? "Done, some problems" : STATE_LABEL[src.state]}</span>
                     </div>
                   );
@@ -127,8 +138,18 @@ export function SyncPage() {
   );
 }
 
-function foundSummary(n: number): string {
-  return n === 0 ? "Nothing new" : n === 1 ? "Found 1 thing" : `Found ${n} things`;
+/** Updates this source proposed itself, plus new items it handed to the agent. */
+function foundSummary(n: number, handed: number | null): string {
+  const parts: string[] = [];
+  if (n) parts.push(n === 1 ? "1 update" : `${n} updates`);
+  if (handed) parts.push(`${handed} new for your agent`);
+  return parts.length ? parts.join(" · ") : "Nothing new";
+}
+
+/** "3 new items for your agent" / "2 new branches for your agent" in an engine detail string. */
+function forAgent(detail: string | null): number | null {
+  const m = detail ? /(\d+) new \w+ for your agent/.exec(detail) : null;
+  return m ? Number(m[1]) : null;
 }
 
 function hasErrors(detail: string | null): boolean {

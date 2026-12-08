@@ -24,6 +24,7 @@ function fakeRunner(routes: Route[]): Runner & { calls: string[] } {
         return { code: 0, stdout: JSON.stringify(out), stderr: "" };
       }
     }
+    if (line.startsWith("search issues")) return { code: 0, stdout: "[]", stderr: "" };
     return { code: 1, stdout: "", stderr: `no route for ${line}` };
   }) as Runner & { calls: string[] };
   fn.calls = calls;
@@ -106,48 +107,68 @@ describe("linked PRs (morning_sync step 2)", () => {
     const run = fakeRunner([AUTH, [/^pr list/, [pr(2, { reviewRequests: [{ login: "maya" }] })]], [/^search prs/, []], ...gitRoutes([])]);
     expect((await fastPass(lane, opts(run))).found).toEqual([]);
   });
+
+  test("a PR merged before this week goes to done, not done_week", async () => {
+    const t = lane.createTask({ title: "Shipped last week", project: "APP", lane: "in_progress", links: [{ kind: "pr", url: "https://github.com/acme/app/pull/1", title: "PR 1", state: "open" }] });
+    // NOW is Tuesday 2026-12-08; the week started Monday 2026-12-07.
+    const run = fakeRunner([AUTH, [/^pr list/, [pr(1, { state: "MERGED", mergedAt: "2026-12-04T10:00:00Z" })]], [/^search prs/, []], ...gitRoutes([])]);
+    await fastPass(lane, opts(run));
+    expect(lane.getTask(t.id).proposals[0]!.changes?.lane).toEqual({ from: "in_progress", to: "done" });
+  });
 });
 
-describe("new work (morning_sync step 3)", () => {
-  test("my open PR with no task → propose_task; linked or closed PRs are skipped; duplicates are skipped next run", async () => {
+describe("new work becomes leads for the agent, never tasks", () => {
+  test("my open PRs with no task → leads; linked, closed and stale PRs are left out; no inbox items", async () => {
     lane.createTask({ title: "Has PR", project: "APP", lane: "done", links: [{ kind: "pr", url: "https://github.com/acme/app/pull/5/files", title: "PR 5" }] });
     const run = fakeRunner([
       AUTH,
-      [/^pr list/, [pr(4, { reviewRequests: [{ login: "maya" }] }), pr(5), pr(6, { state: "CLOSED" }), pr(7, { isDraft: true })]],
+      [/^pr list/, [pr(4, { reviewRequests: [{ login: "maya" }] }), pr(5), pr(6, { state: "CLOSED" }), pr(7, { isDraft: true }), pr(8, { updatedAt: "2026-09-01T09:00:00Z" })]],
       [/^search prs/, []],
       ...gitRoutes([]),
     ]);
     const res = await fastPass(lane, opts(run));
-    expect(res.found.map((f) => f.title)).toEqual(["PR 4", "PR 7"]);
-    const inbox = lane.getInbox();
-    const drafts = inbox.buckets.flatMap((b) => b.items).map((i) => (i.type === "proposal" ? i.proposal.new_task : null));
-    expect(drafts[0]).toMatchObject({ title: "PR 4", lane: "waiting", priority: "medium", project: "APP", links: [{ kind: "pr", url: "https://github.com/acme/app/pull/4", state: "open" }] });
-    expect(drafts[1]).toMatchObject({ title: "PR 7", lane: "in_progress", links: [{ state: "draft" }] });
-    expect(inbox.buckets[0]!.bucket).toBe("approve");
-    const again = await fastPass(lane, opts(run));
-    expect(again.found).toEqual([]);
-    expect(again.skipped_duplicates).toBe(2);
+    expect(res.found).toEqual([]);
+    expect(lane.getInbox().total).toBe(0);
+    expect(res.leads.map((l) => [l.kind, l.title, l.project])).toEqual([
+      ["my_pr", "PR 4", "APP"],
+      ["my_pr", "PR 7", "APP"],
+    ]);
+    expect(res.leads[0]!.detail).toContain("waiting for review from maya");
+    expect(res.leads[1]!.detail).toContain("draft");
+    expect(res.sources[0]!.detail).toContain("2 new items for your agent");
   });
 
-  test("review requested of me → 'Review: …', high when older than a day; unknown repos become projects", async () => {
+  test("reviews asked of me by name → leads; team requests only when Settings allows; they never add a project", async () => {
     const reqs: GhSearchPr[] = [
       { number: 11, title: "Old one", url: "https://github.com/acme/app/pull/11", createdAt: "2026-12-05T09:00:00Z", repository: { nameWithOwner: "acme/app" }, author: { login: "bob" } },
       { number: 3, title: "Fresh one", url: "https://github.com/else/where/pull/3", createdAt: "2026-12-08T06:00:00Z", repository: { nameWithOwner: "else/where" }, author: { login: "eve" } },
     ];
-    const run = fakeRunner([AUTH, [/^pr list/, []], [/^search prs --review-requested=@me/, reqs], [/^search prs --author=@me/, []], ...gitRoutes([])]);
+    const run = fakeRunner([AUTH, [/^pr list/, []], [/^search prs user-review-requested:@me/, reqs], [/^search prs --author=@me/, []], ...gitRoutes([])]);
     const res = await fastPass(lane, opts(run));
-    const props = lane.getInbox().buckets.flatMap((b) => b.items).flatMap((i) => (i.type === "proposal" ? [i.proposal] : []));
-    const old = props.find((p) => p.new_task?.title === "Review: Old one")!;
-    expect(old.new_task).toMatchObject({ priority: "high", project: "APP", tags: ["review"] });
-    expect(old.reason).toContain("bob requested your review");
-    const fresh = props.find((p) => p.new_task?.title === "Review: Fresh one")!;
-    const created = lane.listProjects().find((p) => p.github === "else/where")!;
-    expect(created).toBeDefined();
-    expect(fresh.new_task!.project).toBe(created.key);
-    expect(res.sources[0]!.detail).toContain(`new project ${created.key}`);
+    expect(res.leads.map((l) => [l.kind, l.title, l.project])).toEqual([
+      ["review", "Old one", "APP"],
+      ["review", "Fresh one", null],
+    ]);
+    expect(res.leads[0]!.detail).toContain("bob asked you to review PR #11");
+    expect(lane.listProjects().some((p) => p.github === "else/where")).toBe(false);
+    // Direct requests only, within the 45-day window.
+    const q = run.calls.find((c) => c.startsWith("search prs user-review-requested:@me"))!;
+    expect(q).toContain("--updated >=2026-10-24");
+    expect(run.calls.some((c) => c.includes("--review-requested=@me"))).toBe(false);
+
+    lane.setSetting("github_team_reviews", true);
+    const run2 = fakeRunner([AUTH, [/^pr list/, []], [/^search prs --review-requested=@me/, reqs], [/^search prs --author=@me/, []], ...gitRoutes([])]);
+    expect((await fastPass(lane, opts(run2))).leads).toHaveLength(2);
   });
 
-  test("recent local branch with no PR and no task → in_progress, medium, file:// source", async () => {
+  test("issues assigned to me → leads", async () => {
+    const issues: GhSearchPr[] = [{ number: 21, title: "Crash on launch", url: "https://github.com/acme/app/issues/21", createdAt: "2026-12-01T09:00:00Z", updatedAt: "2026-12-07T09:00:00Z", repository: { nameWithOwner: "acme/app" }, author: { login: "sam" } }];
+    const run = fakeRunner([AUTH, [/^pr list/, []], [/^search prs/, []], [/^search issues --assignee=@me/, issues], ...gitRoutes([])]);
+    const res = await fastPass(lane, opts(run));
+    expect(res.leads).toEqual([expect.objectContaining({ kind: "issue", title: "Crash on launch", project: "APP", url: "https://github.com/acme/app/issues/21" })]);
+  });
+
+  test("recent local branch with no PR and no task → branch lead", async () => {
     lane.createTask({ title: "Existing", project: "APP", description: "work on feat/known-thing" });
     const run = fakeRunner([
       AUTH,
@@ -163,15 +184,10 @@ describe("new work (morning_sync step 3)", () => {
       ]),
     ]);
     const res = await fastPass(lane, opts(run));
-    const git = res.found.filter((f) => f.from === "git");
-    expect(git.map((f) => f.title)).toEqual(["Sync retry loop"]);
-    const p = lane.getProposal(git[0]!.proposal_id!);
-    expect(p.confidence).toBe("medium");
-    expect(p.new_task).toMatchObject({ lane: "in_progress", project: "APP", links: [{ kind: "branch", url: "https://github.com/acme/app/tree/feat/sync-retry_loop" }] });
-    expect(p.source?.url).toStartWith("file://");
-    expect(p.reason).toContain("retry with backoff");
-    // Re-run: open proposal with the same title → skipped, not duplicated.
-    expect((await fastPass(lane, opts(run))).found.filter((f) => f.from === "git")).toEqual([]);
+    const branches = res.leads.filter((l) => l.kind === "branch");
+    expect(branches.map((l) => [l.title, l.project, l.url])).toEqual([["Sync retry loop", "APP", "https://github.com/acme/app/tree/feat/sync-retry_loop"]]);
+    expect(branches[0]!.detail).toContain("retry with backoff");
+    expect(res.found).toEqual([]);
   });
 });
 
@@ -186,7 +202,7 @@ describe("project discovery", () => {
       [/remote get-url origin/, "git@github.com:acme/widget.git\n"],
       [/^-C .* log -1 --all/, ""],
       [/^search prs --author=@me/, mine],
-      [/^search prs --review-requested/, []],
+      [/^search prs user-review-requested/, []],
       [/^pr list --repo acme\/widget/, [pr(4, { url: "https://github.com/acme/widget/pull/4", title: "Add widget" })]],
       [/^pr list/, []],
       ...gitRoutes([]),
@@ -194,7 +210,7 @@ describe("project discovery", () => {
     const res = await fastPass(lane, { ...opts(run), scanDirs: [parent] });
     const p = lane.listProjects().find((x) => x.github === "acme/widget")!;
     expect(p).toMatchObject({ key: "WIDG", name: "Widget", repo_path: checkout });
-    expect(res.found.map((f) => f.title)).toContain("Add widget");
+    expect(res.leads.map((l) => l.title)).toContain("Add widget");
     // Second run: no duplicate project.
     await fastPass(lane, { ...opts(run), scanDirs: [parent] });
     expect(lane.listProjects().filter((x) => x.github === "acme/widget")).toHaveLength(1);
@@ -231,7 +247,7 @@ describe("only your GitHub accounts", () => {
       [/work-app remote get-url origin/, "git@github.com:work-inc/work-app.git\n"],
       [/log -1 --all/, "abc123\n"],
       [/^search prs --author=@me/, [search("me/blog", 1), search("work-inc/api", 2), search("friends-org/tool", 3)]],
-      [/^search prs --review-requested/, [search("work-inc/web", 4)]],
+      [/^search prs user-review-requested/, [search("work-inc/web", 4)]],
       [/^pr list/, []],
       ...gitRoutes([]),
     ]);
@@ -273,12 +289,13 @@ describe("missing tools", () => {
     expect(run.calls.some((c) => c.startsWith("pr "))).toBe(false);
   });
 
-  test("project without github: branches are proposed from git alone", async () => {
+  test("project without github: branches become leads from git alone, with a local file:// URL", async () => {
     lane.updateProject("APP", { github: null });
     const run = fakeRunner([AUTH, [/^search prs/, []], ...gitRoutes([branchLine("spike", "2026-12-07T10:00:00+00:00")])]);
     const res = await fastPass(lane, opts(run));
-    expect(res.found.map((f) => f.title)).toEqual(["Spike"]);
-    expect(lane.getProposal(res.found[0]!.proposal_id!).new_task!.links).toEqual([]);
+    expect(res.leads.map((l) => l.title)).toEqual(["Spike"]);
+    expect(res.leads[0]!.url).toStartWith("file://");
+    expect(res.found).toEqual([]);
   });
 
   test("sources turned off in settings are skipped", async () => {

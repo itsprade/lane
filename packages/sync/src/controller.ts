@@ -2,7 +2,7 @@
 import { homedir } from "node:os";
 import { IDLE_SYNC, type AgentName, type LaneService, type Proposal, type SyncFound, type SyncSource, type SyncSourceStatus, type SyncState } from "@lane/core";
 import { AGENT_LABEL, agentArgv, formatAgentLine, mcpInstalled } from "./agent.ts";
-import { fastPass, GIT_ACTOR, GITHUB_ACTOR } from "./fastpass.ts";
+import { fastPass, GIT_ACTOR, GITHUB_ACTOR, GITHUB_DAYS, type Lead } from "./fastpass.ts";
 import { childEnv, type Runner } from "./run.ts";
 
 export const LOG_LINES = 200;
@@ -17,8 +17,11 @@ export type SyncDeps = {
   run: Runner;
   /** Absolute paths, or null when not installed. */
   bins: () => { gh: string | null; git: string | null; claude: string | null; codex: string | null };
-  /** morning_sync prompt for a given `since`. */
-  prompt: (since: string) => string;
+  /**
+   * The agent's instructions: `bootstrap` on the first run, `morning_sync` after that.
+   * `leads` is the new work the fast pass found; the agent turns it into tasks.
+   */
+  prompt: (input: { since: string; first: boolean; leads: Lead[] }) => string;
   spawn?: Spawner;
   pollMs?: number;
   throttleMs?: number;
@@ -100,13 +103,15 @@ export class SyncController {
     const sources: SyncSourceStatus[] = [
       { source: "github", label: "GitHub", ...off(settings.sources.github, "Off in Settings", null) },
       { source: "local_repos", label: "Local repos", ...off(settings.sources.local_repos, "Off in Settings", null) },
-      { source: "agent", label, ...off(deep, "Deep sync is off", extras ? `Also reads ${extras}` : null) },
+      { source: "agent", label, ...off(deep, "Off in Settings: only tasks you already have were updated", extras ? `Builds tasks, also reads ${extras}` : "Builds tasks") },
     ];
     this.cancelled = false;
     this.state = { running: true, deep, started_at: this.deps.lane.iso(), finished_at: null, progress: 0, sources, found: [], log: [], error: null };
     this.emit(true);
-    const since = settings.last_sync_at ?? new Date(this.deps.lane.now().getTime() - 86_400_000).toISOString();
-    this.done = this.run(agent, since, settings.sources).catch((e: Error) => {
+    // First run looks back over the whole GitHub window; later runs cover what changed since the last one.
+    const first = !settings.last_sync_at;
+    const since = settings.last_sync_at ?? new Date(this.deps.lane.now().getTime() - GITHUB_DAYS * 86_400_000).toISOString();
+    this.done = this.run(agent, since, first, settings.sources).catch((e: Error) => {
       this.state.error = e.message;
     }).finally(() => this.finish());
     return this.get();
@@ -172,7 +177,7 @@ export class SyncController {
     }
   }
 
-  private async run(agent: AgentName, since: string, srcs: { github: boolean; local_repos: boolean }) {
+  private async run(agent: AgentName, since: string, first: boolean, srcs: { github: boolean; local_repos: boolean }) {
     const { lane, run } = this.deps;
     const bins = this.deps.bins();
     const deep = this.state.deep;
@@ -198,6 +203,7 @@ export class SyncController {
     });
     for (const e of res.errors.slice(0, 20)) this.log(`! ${e}`);
     if (res.skipped_duplicates) this.log(`${res.skipped_duplicates} item${res.skipped_duplicates === 1 ? "" : "s"} already proposed or linked`);
+    if (res.leads.length) this.log(`${res.leads.length} new item${res.leads.length === 1 ? "" : "s"} for ${AGENT_LABEL[agent]} to turn into tasks`);
     this.state.progress = fastShare;
     this.emit();
     if (!deep || this.cancelled) return;
@@ -208,15 +214,21 @@ export class SyncController {
     const skipAll = (detail: string) => {
       this.setSource("agent", { state: "skipped", detail });
     };
-    if (!bin) return skipAll(`${label} CLI not found on PATH (${agent === "claude-code" ? "claude" : "codex"})`);
+    // Without an agent nothing new becomes a task: Lane doesn't dump raw PRs into the inbox.
+    const noAgent = (why: string) => {
+      this.setSource("agent", { state: "error", detail: `${why}. Connect ${label} in Settings so it can build your tasks.` });
+      if (res.leads.length) this.state.error = `${res.leads.length} new item${res.leads.length === 1 ? "" : "s"} found, but ${label} isn't connected to turn them into tasks.`;
+    };
+    if (!bin) return noAgent(`${label} isn't installed (${agent === "claude-code" ? "claude" : "codex"} not found)`);
     this.setSource("agent", { state: "reading", detail: "Checking setup" });
-    if (!(await mcpInstalled(agent, bin, run))) return skipAll(`Lane MCP server isn't registered with ${label}: Settings → MCP`);
+    if (!(await mcpInstalled(agent, bin, run))) return noAgent(`${label} isn't connected to Lane`);
     const help = await run(agent === "claude-code" ? [bin, "--help"] : [bin, "exec", "--help"], { timeoutMs: 10_000 });
-    const argv = agentArgv(agent, bin, this.deps.prompt(since), help.stdout + help.stderr);
+    const argv = agentArgv(agent, bin, this.deps.prompt({ since, first, leads: res.leads }), help.stdout + help.stderr);
     if (this.cancelled) return;
 
-    this.setSource("agent", { state: "reading", detail: `Running morning_sync since ${since.slice(0, 16).replace("T", " ")}` });
-    this.log(`$ ${AGENT_LABEL[agent]} headless: morning_sync`);
+    const job = first ? "bootstrap" : "morning_sync";
+    this.setSource("agent", { state: "reading", detail: first ? "Building your task list" : `Updating since ${since.slice(0, 16).replace("T", " ")}` });
+    this.log(`$ ${AGENT_LABEL[agent]} headless: ${job}`);
     const spawn = this.deps.spawn ?? bunSpawner;
     let child: AgentProcess;
     try {
@@ -260,7 +272,9 @@ export class SyncController {
 
   private finish() {
     const { lane } = this.deps;
-    if (!this.cancelled && !this.state.error) {
+    // If the agent couldn't run, keep last_sync_at: next time it should still look back over what it missed.
+    const agentFailed = this.state.deep && this.state.sources.some((s) => s.source === "agent" && s.state === "error");
+    if (!this.cancelled && !this.state.error && !agentFailed) {
       try {
         lane.setSetting("last_sync_at", this.state.started_at);
       } catch (e) {

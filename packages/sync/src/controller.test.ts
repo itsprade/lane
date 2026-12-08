@@ -15,7 +15,7 @@ beforeEach(() => {
 const run: Runner = async (cmd) => {
   const line = cmd.slice(1).join(" ");
   if (line === "auth status") return { code: 0, stdout: "", stderr: "" };
-  if (line.startsWith("search prs")) return { code: 0, stdout: "[]", stderr: "" };
+  if (line.startsWith("search prs") || line.startsWith("search issues")) return { code: 0, stdout: "[]", stderr: "" };
   if (line === "mcp get lane") return { code: 0, stdout: "lane: connected", stderr: "" };
   if (line === "--help") return { code: 0, stdout: "--allowedTools\n--output-format stream-json", stderr: "" };
   return { code: 1, stdout: "", stderr: "unexpected" };
@@ -27,7 +27,7 @@ function deps(over: Partial<SyncDeps> = {}): SyncDeps {
     run,
     emit: (s) => events.push(s),
     bins: () => ({ gh: "/x/gh", git: "/x/git", claude: null, codex: null }),
-    prompt: (since) => `sync since ${since}`,
+    prompt: ({ since, first, leads }) => `sync since ${since} first=${first} leads=${leads.length}`,
     pollMs: 5,
     throttleMs: 0,
     ...over,
@@ -68,7 +68,7 @@ function fakeChild() {
   return proc;
 }
 
-test("deep sync with no agent CLI: fast pass runs, agent skipped with a reason, last_sync_at set", async () => {
+test("deep sync with no agent CLI: fast pass runs, agent row says connect one, last_sync_at kept", async () => {
   lane.setSetting("sources", { github: true, local_repos: true, slack: true, meetings: false });
   const c = new SyncController(deps());
   const s0 = c.start();
@@ -83,11 +83,13 @@ test("deep sync with no agent CLI: fast pass runs, agent skipped with a reason, 
   const by = Object.fromEntries(s.sources.map((x) => [x.source, x]));
   expect(by.github!.state).toBe("done");
   expect(by.local_repos).toMatchObject({ state: "done", detail: "No repos with your recent commits" });
-  expect(by.agent).toMatchObject({ state: "skipped", label: "Claude Code" });
-  expect(by.agent!.detail).toContain("not found");
+  expect(by.agent).toMatchObject({ state: "error", label: "Claude Code" });
+  expect(by.agent!.detail).toContain("isn't installed");
+  expect(by.agent!.detail).toContain("Connect Claude Code in Settings");
   // Slack / meeting notes are read by the agent, not listed as sources of their own.
   expect(s.sources.map((x) => x.source)).toEqual(["github", "local_repos", "agent"]);
-  expect(lane.getSettings().last_sync_at).toBe(NOW.toISOString());
+  // The agent never ran, so the next run still looks back over the whole window.
+  expect(lane.getSettings().last_sync_at).toBeNull();
   expect(events.at(-1)!.running).toBe(false);
 });
 
@@ -99,7 +101,7 @@ test("fast only: agent skipped; only Lane's own sources and the agent are listed
   expect(c.get().sources.map((s) => [s.source, s.state, s.detail])).toEqual([
     ["github", "skipped", "Off in Settings"],
     ["local_repos", "skipped", "Off in Settings"],
-    ["agent", "skipped", "Deep sync is off"],
+    ["agent", "skipped", "Off in Settings: only tasks you already have were updated"],
   ]);
 });
 
@@ -107,7 +109,7 @@ test("agent row mentions Slack / meeting notes when they're on", () => {
   lane.setSetting("sources", { github: false, local_repos: false, slack: true, meetings: false });
   const c = new SyncController(deps());
   const s = c.start({ deep: true });
-  expect(s.sources.find((x) => x.source === "agent")!.detail).toBe("Also reads Slack");
+  expect(s.sources.find((x) => x.source === "agent")!.detail).toBe("Builds tasks, also reads Slack");
   c.cancel();
 });
 
@@ -128,7 +130,7 @@ test("deep pass streams the log, picks up the agent's proposals, and finishes", 
   );
   c.start({ deep: true });
   while (!argv.length) await Bun.sleep(2);
-  expect(argv.slice(0, 3)).toEqual(["/x/claude", "-p", "sync since 2026-12-07T09:00:00.000Z"]);
+  expect(argv.slice(0, 3)).toEqual(["/x/claude", "-p", "sync since 2026-12-07T09:00:00.000Z first=false leads=0"]);
   expect(argv).toContain("stream-json");
   expect(cwd).toBe(require("node:os").homedir());
   child.write(JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "Looking at Slack" }] } }));
@@ -159,7 +161,7 @@ test("agent without the lane MCP server registered is skipped", async () => {
   );
   c.start({ deep: true });
   await c.whenDone();
-  expect(c.get().sources.find((s) => s.source === "agent")!.detail).toContain("isn't registered");
+  expect(c.get().sources.find((s) => s.source === "agent")!.detail).toContain("isn't connected to Lane");
 });
 
 test("cancel kills the child and leaves last_sync_at alone", async () => {
@@ -182,4 +184,57 @@ test("cancel kills the child and leaves last_sync_at alone", async () => {
   expect(c.get()).toMatchObject({ running: false, error: "Cancelled" });
   expect(c.get().sources.find((s) => s.source === "agent")!.detail).toBe("Cancelled");
   expect(lane.getSettings().last_sync_at).toBeNull();
+});
+
+test("first run: the agent gets bootstrap over the 45-day window, with the fast pass's leads", async () => {
+  lane.createProject({ key: "APP", name: "App", github: "acme/app" });
+  const review = [{ number: 7, title: "Add export", url: "https://github.com/acme/app/pull/7", createdAt: "2026-12-06T09:00:00Z", updatedAt: "2026-12-07T09:00:00Z", repository: { nameWithOwner: "acme/app" }, author: { login: "maya" } }];
+  let got = null as Parameters<SyncDeps["prompt"]>[0] | null;
+  const child = fakeChild();
+  const c = new SyncController(
+    deps({
+      bins: () => ({ gh: "/x/gh", git: null, claude: "/x/claude", codex: null }),
+      run: async (cmd) => {
+        const line = cmd.slice(1).join(" ");
+        if (line.startsWith("search prs user-review-requested:@me")) return { code: 0, stdout: JSON.stringify(review), stderr: "" };
+        return run(cmd);
+      },
+      prompt: (input) => {
+        got = input;
+        return "go";
+      },
+      spawn: () => child,
+    }),
+  );
+  c.start({ deep: true });
+  while (!got) await Bun.sleep(2);
+  child.end(0);
+  await c.whenDone();
+  const input = got as unknown as Parameters<SyncDeps["prompt"]>[0];
+  expect(input.first).toBe(true);
+  expect(input.since).toBe(new Date(NOW.getTime() - 45 * 86_400_000).toISOString());
+  expect(input.leads.map((l) => [l.kind, l.url])).toEqual([["review", "https://github.com/acme/app/pull/7"]]);
+  // The fast pass made no task out of it: that's the agent's job.
+  expect(lane.getInbox().total).toBe(0);
+  expect(lane.getSettings().last_sync_at).toBe(NOW.toISOString());
+});
+
+test("new items but no agent: the run says so instead of making raw tasks", async () => {
+  lane.createProject({ key: "APP", name: "App", github: "acme/app" });
+  const mine = [{ number: 3, title: "Fix login", url: "https://github.com/acme/app/pull/3", createdAt: "2026-12-06T09:00:00Z", updatedAt: "2026-12-07T09:00:00Z", repository: { nameWithOwner: "acme/app" }, author: { login: "me" } }];
+  const pr = { number: 3, title: "Fix login", url: "https://github.com/acme/app/pull/3", state: "OPEN", isDraft: false, reviewDecision: "", reviewRequests: [], updatedAt: "2026-12-07T09:00:00Z", createdAt: "2026-12-06T09:00:00Z" };
+  const c = new SyncController(
+    deps({
+      run: async (cmd) => {
+        const line = cmd.slice(1).join(" ");
+        if (line.startsWith("search prs --author=@me")) return { code: 0, stdout: JSON.stringify(mine), stderr: "" };
+        if (line.startsWith("pr list --repo acme/app")) return { code: 0, stdout: JSON.stringify([pr]), stderr: "" };
+        return run(cmd);
+      },
+    }),
+  );
+  c.start({ deep: true });
+  await c.whenDone();
+  expect(c.get().error).toContain("1 new item found");
+  expect(lane.getInbox().total).toBe(0);
 });

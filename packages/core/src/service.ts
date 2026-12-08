@@ -87,6 +87,7 @@ export const DEFAULT_SETTINGS: Settings = {
   agent_home: "~/Lane",
   github_login: null,
   github_owners: [],
+  github_team_reviews: false,
   user_name: null,
 };
 
