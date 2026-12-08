@@ -238,3 +238,27 @@ test("new items but no agent: the run says so instead of making raw tasks", asyn
   expect(c.get().error).toContain("1 new item found");
   expect(lane.getInbox().total).toBe(0);
 });
+
+test("agent not signed in: doesn't run it, asks for one clear step instead of an error", async () => {
+  const c = new SyncController(
+    deps({
+      bins: () => ({ gh: null, git: null, claude: "/x/claude", codex: null }),
+      run: async (cmd) => {
+        const line = cmd.slice(1).join(" ");
+        if (line === "mcp get mellow") return { code: 0, stdout: "mellow: connected", stderr: "" };
+        if (line === "auth status --json") return { code: 1, stdout: '{"loggedIn": false}', stderr: "" };
+        return { code: 0, stdout: "", stderr: "" };
+      },
+      spawn: () => {
+        throw new Error("should not spawn");
+      },
+    }),
+  );
+  c.start({ deep: true });
+  await c.whenDone();
+  const s = c.get();
+  expect(s.action).toEqual({ kind: "sign_in", agent: "claude-code" });
+  expect(s.error).toBeNull();
+  expect(s.sources.find((x) => x.source === "agent")!.detail).toContain("isn't signed in");
+  expect(lane.getSettings().last_sync_at).toBeNull();
+});

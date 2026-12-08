@@ -1,7 +1,7 @@
 // "Get updates" orchestration: fast pass, then the user's agent headless (deep pass).
 import { homedir } from "node:os";
 import { IDLE_SYNC, type AgentName, type MellowService, type Proposal, type SyncFound, type SyncSource, type SyncSourceStatus, type SyncState } from "@mellow/core";
-import { AGENT_LABEL, agentArgv, formatAgentLine, mcpInstalled } from "./agent.ts";
+import { AGENT_LABEL, agentArgv, agentSignedIn, formatAgentLine, mcpInstalled } from "./agent.ts";
 import { fastPass, GIT_ACTOR, GITHUB_ACTOR, GITHUB_DAYS, type Lead } from "./fastpass.ts";
 import { childEnv, type Runner } from "./run.ts";
 
@@ -106,7 +106,7 @@ export class SyncController {
       { source: "agent", label, ...off(deep, "Off in Settings: only tasks you already have were updated", extras ? `Builds tasks, also reads ${extras}` : "Builds tasks") },
     ];
     this.cancelled = false;
-    this.state = { running: true, deep, started_at: this.deps.lane.iso(), finished_at: null, progress: 0, sources, found: [], log: [], error: null };
+    this.state = { running: true, deep, started_at: this.deps.lane.iso(), finished_at: null, progress: 0, sources, found: [], log: [], error: null, action: null };
     this.emit(true);
     // First run looks back over the whole GitHub window; later runs cover what changed since the last one.
     const first = !settings.last_sync_at;
@@ -215,13 +215,20 @@ export class SyncController {
       this.setSource("agent", { state: "skipped", detail });
     };
     // Without an agent nothing new becomes a task: Mellow doesn't dump raw PRs into the inbox.
-    const noAgent = (why: string) => {
+    const noAgent = (why: string, kind: "install" | "connect") => {
       this.setSource("agent", { state: "error", detail: `${why}. Connect ${label} in Settings so it can build your tasks.` });
+      this.state.action = { kind, agent };
       if (res.leads.length) this.state.error = `${res.leads.length} new item${res.leads.length === 1 ? "" : "s"} found, but ${label} isn't connected to turn them into tasks.`;
     };
-    if (!bin) return noAgent(`${label} isn't installed (${agent === "claude-code" ? "claude" : "codex"} not found)`);
+    // Not signed in: one clear step for the user, not a failed run.
+    const needsSignIn = () => {
+      this.setSource("agent", { state: "error", detail: `${label} isn't signed in. Sign in, then Get updates again` });
+      this.state.action = { kind: "sign_in", agent };
+    };
+    if (!bin) return noAgent(`${label} isn't installed (${agent === "claude-code" ? "claude" : "codex"} not found)`, "install");
     this.setSource("agent", { state: "reading", detail: "Checking setup" });
-    if (!(await mcpInstalled(agent, bin, run))) return noAgent(`${label} isn't connected to Mellow`);
+    if (!(await mcpInstalled(agent, bin, run))) return noAgent(`${label} isn't connected to Mellow`, "connect");
+    if ((await agentSignedIn(agent, bin, run)) === false) return needsSignIn();
     const help = await run(agent === "claude-code" ? [bin, "--help"] : [bin, "exec", "--help"], { timeoutMs: 10_000 });
     const argv = agentArgv(agent, bin, this.deps.prompt({ since, first, leads: res.leads }), help.stdout + help.stderr);
     if (this.cancelled) return;
@@ -263,7 +270,9 @@ export class SyncController {
       const ok = !failure && !this.cancelled;
       const detail = this.cancelled ? "Cancelled" : ok ? `${this.state.found.filter((f) => f.from === "claude-code" || f.from === "codex").length} proposals` : failure!;
       this.setSource("agent", { state: ok ? "done" : "error", detail });
-      if (!ok && !this.cancelled) this.state.error = detail;
+      // A sign-in that lapsed mid-way (the pre-check couldn't tell) gets the same one clear step.
+      if (!ok && !this.cancelled && /isn't signed in/.test(detail)) this.state.action = { kind: "sign_in", agent };
+      else if (!ok && !this.cancelled) this.state.error = detail;
     } finally {
       clearInterval(poll);
       this.child = null;

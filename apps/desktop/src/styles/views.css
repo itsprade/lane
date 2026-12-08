@@ -653,3 +653,8 @@ body.board-dragging, body.board-dragging * { cursor: grabbing !important; user-s
 .sp-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-2); }
 .sp-why { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-2); }
 .sp-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border-2); }
+
+/* Get updates: a step only the user can do (sign in / connect), shown as a next step, not an error. */
+.sync-action { padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; border-color: var(--brand-solid); }
+.sync-action-title { font-size: 14px; font-weight: 600; color: var(--text-1); }
+.sync-action p { margin: 0; line-height: 1.5; max-width: 62ch; }

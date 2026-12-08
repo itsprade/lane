@@ -39,6 +39,22 @@ export function codexHasMellow(toml: string): boolean {
   return new RegExp(`^\\s*\\[\\s*mcp_servers\\.(?:${APP_SLUG}|"${APP_SLUG}"|'${APP_SLUG}')\\s*\\]`, "m").test(toml);
 }
 
+/** `claude auth status` prints JSON with loggedIn; `codex login status` exits 0 when signed in. */
+export async function agentSignedIn(agent: AgentName, bin: string | null, run: Runner): Promise<boolean | null> {
+  if (!bin) return null;
+  if (agent === "codex") {
+    const r = await run([bin, "login", "status"], { timeoutMs: 10_000 }).catch(() => null);
+    return r ? r.code === 0 : null;
+  }
+  const r = await run([bin, "auth", "status", "--json"], { timeoutMs: 10_000 }).catch(() => null);
+  if (!r) return null;
+  try {
+    return (JSON.parse(r.stdout) as { loggedIn?: boolean }).loggedIn === true;
+  } catch {
+    return r.code === 0 ? true : /not logged in|logged out/i.test(`${r.stdout}${r.stderr}`) ? false : null;
+  }
+}
+
 export async function mcpInstalled(agent: AgentName, bin: string | null, run: Runner): Promise<boolean> {
   if (agent === "codex") {
     const p = codexConfigPath();

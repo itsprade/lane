@@ -31,6 +31,8 @@ export type SyncState = {
   /** Tail of the headless agent's stdout (last ~200 lines). */
   log: string[];
   error: string | null;
+  /** Something only the user can fix before the agent can run (shown as one clear step, not an error). */
+  action: { kind: "sign_in" | "connect" | "install"; agent: AgentName } | null;
 };
 
 export type EnvInfo = {
@@ -94,4 +96,4 @@ export interface EngineExtras {
   signIn(target: SignInTarget): Promise<void>;
 }
 
-export const IDLE_SYNC: SyncState = { running: false, deep: false, started_at: null, finished_at: null, progress: 0, sources: [], found: [], log: [], error: null };
+export const IDLE_SYNC: SyncState = { running: false, deep: false, started_at: null, finished_at: null, progress: 0, sources: [], found: [], log: [], error: null, action: null };

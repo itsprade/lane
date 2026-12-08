@@ -90,6 +90,9 @@ export function OnboardingPage() {
               {APP_NAME} looks at your recent work: your PRs, review requests, the code on this Mac and your agent's recent sessions. It sets up your projects and
               suggests tasks in your Inbox. Nothing changes until you approve it.
             </p>
+            {env.data && !agentStatus(env.data, agent).ready && (
+              <p className="muted small onb-why">Finish step 1 first so {agent === "codex" ? "Codex" : "Claude Code"} can build your tasks. Without it, {APP_NAME} only checks GitHub.</p>
+            )}
             <div className="row gap-8 onb-why">
               <Button variant="primary" icon={<RefreshCw size={14} />} onClick={() => void finish()} data-testid="first-sync">
                 {setup.steps[2]!.done ? "Sync again" : "Run first sync"}
