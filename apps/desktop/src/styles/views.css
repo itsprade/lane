@@ -611,7 +611,7 @@ body.board-dragging, body.board-dragging * { cursor: grabbing !important; user-s
 
 .inbox-row .ir-head { background: linear-gradient(90deg, color-mix(in srgb, var(--g1) 9%, transparent), color-mix(in srgb, var(--g2) 4%, transparent) 45%, transparent 80%); }
 .inbox-row { transition: border-color 160ms ease, box-shadow 200ms ease, background 160ms ease; }
-.inbox-row:hover { border-color: color-mix(in srgb, var(--g1) 30%, var(--border-3)); box-shadow: 0 6px 20px -14px color-mix(in srgb, var(--g1) 60%, transparent); }
+.inbox-row:hover { border-color: color-mix(in srgb, var(--g1) 30%, var(--border-3)); }
 .inbox-row.selected {
   border-color: transparent;
   background: linear-gradient(var(--surface-1), var(--surface-1)) padding-box, linear-gradient(120deg, var(--g1), var(--g2)) border-box;

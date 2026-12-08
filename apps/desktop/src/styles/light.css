@@ -15,7 +15,7 @@
   border-color: transparent;
   box-shadow: var(--elev-hover);
 }
-[data-theme="light"] .inbox-row:is(:hover, .selected) { background: #FFFFFF; border-color: transparent; box-shadow: var(--elev-hover); }
+[data-theme="light"] .inbox-row:is(:hover, .selected) { background: #FFFFFF; }
 [data-theme="light"] .board-col { border-color: transparent; background: #F7F7F7; }
 
 /* Floating layers. */
