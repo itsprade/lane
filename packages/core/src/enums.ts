@@ -51,7 +51,7 @@ export const AGENTS = ["claude-code", "codex"] as const;
 export type AgentName = (typeof AGENTS)[number];
 
 /** Fields propose_change accepts. */
-export const CHANGEABLE_FIELDS = ["lane", "priority", "project", "title", "waiting_on", "goal", "done_when"] as const;
+export const CHANGEABLE_FIELDS = ["lane", "priority", "project", "projects", "title", "waiting_on", "goal", "done_when"] as const;
 export type ChangeableField = (typeof CHANGEABLE_FIELDS)[number];
 
 /** Trust categories (§6.6). */

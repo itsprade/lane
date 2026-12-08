@@ -240,6 +240,8 @@ input.detail-title { font-size: 24px; }
 .sync-sources { padding: 4px 0; }
 .sync-source { display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 14px; }
 .sync-source + .sync-source { border-top: 1px solid var(--border-1); }
+.sync-source-notes + .sync-source { border-top: 1px solid var(--border-1); }
+.sync-source-notes { display: flex; flex-direction: column; gap: 2px; margin-top: -6px; padding: 0 14px 10px 40px; }
 .sync-source-label { color: var(--text-1); font-weight: 500; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .sync-state-icon { width: 16px; display: inline-flex; justify-content: center; color: var(--text-4); }
 .st-done .sync-state-icon { color: var(--lane-done); }
@@ -293,6 +295,14 @@ input.detail-title { font-size: 24px; }
 .project-form { display: grid; grid-template-columns: 90px 1fr 1.3fr 1fr auto; gap: 8px; align-items: center; }
 .kv { display: grid; grid-template-columns: 90px 1fr; gap: 4px 12px; margin: 12px 0; color: var(--text-3); }
 .field-block { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.agent-sees { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; line-height: 1.5; max-width: 62ch; }
+.agent-sees.muted, .agent-sees.ok { flex-direction: row; align-items: center; gap: 6px; }
+.agent-sees.ok { color: var(--success-text); }
+.agent-sees.warn > div:first-child { color: var(--working-text); }
+.agent-sees svg { vertical-align: -2px; flex: none; }
+.agent-sees button.link { background: none; border: 0; padding: 0; font-size: inherit; }
+.about-me { display: flex; flex-direction: column; gap: 6px; padding: 8px 0 12px; }
+.about-me-input { height: auto; min-height: 84px; padding: 8px 10px; resize: vertical; line-height: 1.5; }
 .prompt-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--border-1); }
 
 /* ───────── Search ───────── */
@@ -658,3 +668,13 @@ body.board-dragging, body.board-dragging * { cursor: grabbing !important; user-s
 .sync-action { padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; border-color: var(--brand-solid); }
 .sync-action-title { font-size: 14px; font-weight: 600; color: var(--text-1); }
 .sync-action p { margin: 0; line-height: 1.5; max-width: 62ch; }
+
+/* Projects as tags */
+.project-tags { display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.project-tag { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.projects-picker { display: flex; flex-direction: column; gap: 4px; padding: 4px; }
+.projects-picker-input { width: 100%; }
+.projects-picker-list { display: flex; flex-direction: column; max-height: 260px; overflow-y: auto; }
+.projects-picker-empty { padding: 6px 8px; }
+.pp-check { width: 16px; height: 16px; border-radius: 4px; border: 1px solid var(--border-3); display: inline-flex; align-items: center; justify-content: center; flex: none; color: var(--text-3); }
+.pp-check.on { background: var(--brand-solid); border-color: var(--brand-solid); color: var(--on-brand); }

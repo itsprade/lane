@@ -36,6 +36,13 @@
       "when": 1796730577156,
       "tag": "0004_pastel_project_colors",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796742621055,
+      "tag": "0005_projects_as_tags",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,8 @@
 // "Get updates" orchestration: fast pass, then the user's agent headless (deep pass).
 import { homedir } from "node:os";
-import { IDLE_SYNC, type AgentName, type MellowService, type Proposal, type SyncFound, type SyncSource, type SyncSourceStatus, type SyncState } from "@mellow/core";
+import { foundFromProposal, IDLE_SYNC, type AgentConnectors, type AgentName, type MellowService, type Proposal, type SyncFound, type SyncSource, type SyncSourceStatus, type SyncState } from "@mellow/core";
 import { AGENT_LABEL, agentArgv, agentSignedIn, formatAgentLine, mcpInstalled } from "./agent.ts";
+import { missingSources, sourceLabel } from "./connectors.ts";
 import { fastPass, GIT_ACTOR, GITHUB_ACTOR, GITHUB_DAYS, type Lead } from "./fastpass.ts";
 import { childEnv, type Runner } from "./run.ts";
 
@@ -10,6 +11,19 @@ export const LOG_LINES = 200;
 /** Minimal handle on a spawned child, so tests can fake it. */
 export type AgentProcess = { lines: AsyncIterable<string>; exited: Promise<number>; kill: (signal?: number | NodeJS.Signals) => void };
 export type Spawner = (argv: string[], cwd: string) => AgentProcess;
+
+export type PromptInput = {
+  since: string;
+  first: boolean;
+  leads: Lead[];
+  /** The agent that runs (the default one, or the other when the default isn't ready). */
+  agent: AgentName;
+  /** Sources on in Mellow that the agent has no connector for: it should skip them, not guess. */
+  missing: ("slack" | "meetings")[];
+};
+
+/** Why an agent can't run yet; null when it's ready. */
+type NotReady = { kind: "install" | "connect" | "sign_in"; why: string } | null;
 
 export type SyncDeps = {
   lane: MellowService;
@@ -21,7 +35,9 @@ export type SyncDeps = {
    * The agent's instructions: `bootstrap` on the first run, `morning_sync` after that.
    * `leads` is the new work the fast pass found; the agent turns it into tasks.
    */
-  prompt: (input: { since: string; first: boolean; leads: Lead[] }) => string;
+  prompt: (input: PromptInput) => string;
+  /** The agent's own MCP servers (Slack, meeting notes…). Optional: without it nothing is skipped. */
+  connectors?: (agent: AgentName, bin: string) => Promise<AgentConnectors>;
   spawn?: Spawner;
   pollMs?: number;
   throttleMs?: number;
@@ -99,11 +115,10 @@ export class SyncController {
     const off = (on: boolean, why: string, next: string | null): Pick<SyncSourceStatus, "state" | "detail"> => (on ? { state: "next", detail: next } : { state: "skipped", detail: why });
     // Slack and meeting notes aren't sources Mellow reads: the agent reads them through its own
     // connectors during the deep pass, so they show up in the agent row, not as rows of their own.
-    const extras = [settings.sources.slack && "Slack", settings.sources.meetings && "meeting notes"].filter(Boolean).join(", ");
     const sources: SyncSourceStatus[] = [
       { source: "github", label: "GitHub", ...off(settings.sources.github, "Off in Settings", null) },
       { source: "local_repos", label: "Local repos", ...off(settings.sources.local_repos, "Off in Settings", null) },
-      { source: "agent", label, ...off(deep, "Off in Settings: only tasks you already have were updated", extras ? `Builds tasks, also reads ${extras}` : "Builds tasks") },
+      { source: "agent", label, ...off(deep, "Off in Settings: only tasks you already have were updated", agentDetail(settings.sources)) },
     ];
     this.cancelled = false;
     this.state = { running: true, deep, started_at: this.deps.lane.iso(), finished_at: null, progress: 0, sources, found: [], log: [], error: null, action: null };
@@ -173,11 +188,27 @@ export class SyncController {
     for (const p of this.deps.lane.listProposals(since) as Proposal[]) {
       if (p.created_by === GITHUB_ACTOR || p.created_by === GIT_ACTOR || p.status === "skipped") continue;
       const from: SyncFound["from"] = p.created_by === "codex" ? "codex" : "claude-code";
-      this.addFound({ proposal_id: p.id, task_id: p.task_id, title: p.new_task?.title ?? p.task_title ?? p.question ?? p.reason, from, bucket: p.bucket });
+      this.addFound(foundFromProposal(p, from));
     }
   }
 
-  private async run(agent: AgentName, since: string, first: boolean, srcs: { github: boolean; local_repos: boolean }) {
+  /** A line that stays on the agent row (and goes in the log). */
+  private note(line: string) {
+    const agent = this.state.sources.find((s) => s.source === "agent");
+    this.setSource("agent", { notes: [...(agent?.notes ?? []), line] });
+    this.log(line);
+  }
+
+  /** Whether an agent can run headless: installed, connected to Mellow, signed in (when the CLI can tell). */
+  private async notReady(agent: AgentName, bin: string | null): Promise<NotReady> {
+    const label = AGENT_LABEL[agent];
+    if (!bin) return { kind: "install", why: `${label} isn't installed (${agent === "claude-code" ? "claude" : "codex"} not found)` };
+    if (!(await mcpInstalled(agent, bin, this.deps.run))) return { kind: "connect", why: `${label} isn't connected to Mellow` };
+    if ((await agentSignedIn(agent, bin, this.deps.run)) === false) return { kind: "sign_in", why: `${label} isn't signed in` };
+    return null;
+  }
+
+  private async run(preferred: AgentName, since: string, first: boolean, srcs: { github: boolean; local_repos: boolean; slack: boolean; meetings: boolean }) {
     const { lane, run } = this.deps;
     const bins = this.deps.bins();
     const deep = this.state.deep;
@@ -203,34 +234,55 @@ export class SyncController {
     });
     for (const e of res.errors.slice(0, 20)) this.log(`! ${e}`);
     if (res.skipped_duplicates) this.log(`${res.skipped_duplicates} item${res.skipped_duplicates === 1 ? "" : "s"} already proposed or linked`);
-    if (res.leads.length) this.log(`${res.leads.length} new item${res.leads.length === 1 ? "" : "s"} for ${AGENT_LABEL[agent]} to turn into tasks`);
+    if (res.leads.length) this.log(`${res.leads.length} new item${res.leads.length === 1 ? "" : "s"} for your agent to turn into tasks`);
     this.state.progress = fastShare;
     this.emit();
     if (!deep || this.cancelled) return;
 
-    // 2. Deep pass: the user's agent, headless.
-    const bin = agent === "claude-code" ? bins.claude : bins.codex;
-    const label = AGENT_LABEL[agent];
+    // 2. Deep pass: the user's agent, headless. The default one, or the other one when only that is ready.
+    const binOf = (a: AgentName) => (a === "claude-code" ? bins.claude : bins.codex);
     const skipAll = (detail: string) => {
       this.setSource("agent", { state: "skipped", detail });
     };
-    // Without an agent nothing new becomes a task: Mellow doesn't dump raw PRs into the inbox.
-    const noAgent = (why: string, kind: "install" | "connect") => {
-      this.setSource("agent", { state: "error", detail: `${why}. Connect ${label} in Settings so it can build your tasks.` });
-      this.state.action = { kind, agent };
-      if (res.leads.length) this.state.error = `${res.leads.length} new item${res.leads.length === 1 ? "" : "s"} found, but ${label} isn't connected to turn them into tasks.`;
-    };
-    // Not signed in: one clear step for the user, not a failed run.
-    const needsSignIn = () => {
-      this.setSource("agent", { state: "error", detail: `${label} isn't signed in. Sign in, then Get updates again` });
-      this.state.action = { kind: "sign_in", agent };
-    };
-    if (!bin) return noAgent(`${label} isn't installed (${agent === "claude-code" ? "claude" : "codex"} not found)`, "install");
     this.setSource("agent", { state: "reading", detail: "Checking setup" });
-    if (!(await mcpInstalled(agent, bin, run))) return noAgent(`${label} isn't connected to Mellow`, "connect");
-    if ((await agentSignedIn(agent, bin, run)) === false) return needsSignIn();
+    let agent = preferred;
+    const blocked = await this.notReady(preferred, binOf(preferred));
+    if (blocked) {
+      const other: AgentName = preferred === "claude-code" ? "codex" : "claude-code";
+      // Only look at the other agent when it's installed.
+      if (binOf(other) && !(await this.notReady(other, binOf(other)))) {
+        agent = other;
+        this.setSource("agent", { label: AGENT_LABEL[other] });
+        this.note(`Using ${AGENT_LABEL[other]}: ${blocked.why.replace(/ \(.*\)$/, "")}`);
+      }
+    }
+    const label = AGENT_LABEL[agent];
+    if (blocked && agent === preferred) {
+      if (blocked.kind === "sign_in") {
+        // Not signed in: one clear step for the user, not a failed run.
+        this.setSource("agent", { state: "error", detail: `${label} isn't signed in. Sign in, then Get updates again` });
+        this.state.action = { kind: "sign_in", agent };
+        return;
+      }
+      // Without an agent nothing new becomes a task: Mellow doesn't dump raw PRs into the inbox.
+      this.setSource("agent", { state: "error", detail: `${blocked.why}. Connect ${label} in Settings so it can build your tasks.` });
+      this.state.action = { kind: blocked.kind, agent };
+      if (res.leads.length) this.state.error = `${res.leads.length} new item${res.leads.length === 1 ? "" : "s"} found, but ${label} isn't connected to turn them into tasks.`;
+      return;
+    }
+    const bin = binOf(agent)!;
+
+    // Slack and meeting notes come through the agent's own connectors: skip what it can't reach.
+    let missing: ("slack" | "meetings")[] = [];
+    if (this.deps.connectors && (srcs.slack || srcs.meetings)) {
+      const c = await this.deps.connectors(agent, bin).catch(() => null);
+      missing = missingSources(c, srcs);
+      for (const k of missing) this.note(`${k === "slack" ? "Slack isn't" : "Meeting notes aren't"} connected in ${label}, so ${k === "slack" ? "it was" : "they were"} skipped`);
+    }
+    if (this.cancelled) return;
+
     const help = await run(agent === "claude-code" ? [bin, "--help"] : [bin, "exec", "--help"], { timeoutMs: 10_000 });
-    const argv = agentArgv(agent, bin, this.deps.prompt({ since, first, leads: res.leads }), help.stdout + help.stderr);
+    const argv = agentArgv(agent, bin, this.deps.prompt({ since, first, leads: res.leads, agent, missing }), help.stdout + help.stderr);
     if (this.cancelled) return;
 
     const job = first ? "bootstrap" : "morning_sync";
@@ -296,6 +348,12 @@ export class SyncController {
     this.state.progress = 1;
     this.emit(true);
   }
+}
+
+/** "Builds tasks, also reads Slack, meeting notes". */
+function agentDetail(on: { slack: boolean; meetings: boolean }): string {
+  const extras = (["slack", "meetings"] as const).filter((k) => on[k]).map(sourceLabel);
+  return extras.length ? `Builds tasks, also reads ${extras.join(", ")}` : "Builds tasks";
 }
 
 /** Known agent failures that exit 0 or with a bare code: say what the user should do. */

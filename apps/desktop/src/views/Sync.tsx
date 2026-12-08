@@ -2,12 +2,13 @@
 import type { SyncState } from "@mellow/core/types";
 import { AlertTriangle, ArrowRight, Check, CircleDot, RefreshCw, X } from "lucide-react";
 import { AgentConnect, agentStatus } from "../components/AgentConnect";
-import { useEffect, useRef } from "react";
+import { summarizeFound } from "@mellow/core/engine-api";
+import { Fragment, useEffect, useMemo, useRef } from "react";
 import { Avatar, Button, Chip, Empty, ProgressBar, Spinner } from "../components/ui";
 import { startUpdates } from "../lib/actions";
 import { call } from "../lib/engine";
 import { agentLabel, BUCKET_LABELS, clock } from "../lib/format";
-import { useEnv, useSyncState } from "../lib/queries";
+import { useEnv, useInbox, useSyncState } from "../lib/queries";
 import { href, navigate } from "../lib/router";
 import { toastError } from "../lib/toast";
 import { useQueryClient } from "@tanstack/react-query";
@@ -22,6 +23,7 @@ const sourceLabel = (src: Source) => (src.source === "local_repos" ? "Code on th
 export function SyncPage() {
   const s = useSyncState().data;
   const env = useEnv();
+  const inbox = useInbox();
   const qc = useQueryClient();
   // When the run stopped for something only the user can do (sign in, connect), pick up by itself once it's done.
   const action = s && !s.running ? s.action : null;
@@ -36,9 +38,16 @@ export function SyncPage() {
     if (action && ready && !wasReady.current) void startUpdates();
     wasReady.current = ready;
   }, [action, ready]);
+  // Suggestions from this run still waiting in the inbox, summed up in one line before you go there.
+  const openIds = useMemo(
+    () => new Set((inbox.data?.buckets ?? []).flatMap((b) => b.items.flatMap((i) => (i.type === "proposal" ? [i.proposal.id] : [])))),
+    [inbox.data],
+  );
   if (!s) return <div className="page loading" />;
   const started = !!s.started_at;
   const problems = !s.running && s.sources.some((x) => x.state === "error" || (x.state === "done" && hasErrors(x.detail)));
+  const summary = !s.running && !action && !s.error && inbox.data ? summarizeFound(s.found, openIds) : null;
+  const showSummary = !!summary?.total;
 
   return (
     <div className="page">
@@ -67,9 +76,11 @@ export function SyncPage() {
             {started ? "Run again" : "Start"}
           </Button>
         )}
-        <Button size="sm" variant="primary" icon={<ArrowRight size={14} />} onClick={() => navigate("/inbox")} data-testid="review-inbox">
-          Review in inbox
-        </Button>
+        {!showSummary && (
+          <Button size="sm" variant="primary" icon={<ArrowRight size={14} />} onClick={() => navigate("/inbox")} data-testid="review-inbox">
+            Review in inbox
+          </Button>
+        )}
       </header>
       <div className="page-body">
         <div className="sync">
@@ -80,10 +91,21 @@ export function SyncPage() {
           ) : (
             <>
               <div className="sync-hero">
-                <div className="sync-title">{s.running ? "Checking what changed…" : action ? "One more step" : s.error ? "Update stopped" : problems ? "Finished, with a few problems" : "Up to date"}</div>
-                <div className="muted">{s.running ? `Started ${clock(s.started_at)}` : s.finished_at ? `Finished ${clock(s.finished_at)}` : ""}</div>
+                <div className="sync-title" data-testid="sync-title">
+                  {s.running ? "Checking what changed…" : action ? "One more step" : s.error ? "Update stopped" : showSummary ? summary!.line : problems ? "Finished, with a few problems" : "Up to date"}
+                </div>
+                <div className="muted">
+                  {s.running ? `Started ${clock(s.started_at)}` : s.finished_at ? `Finished ${clock(s.finished_at)}${showSummary && problems ? ", with a few problems" : ""}` : ""}
+                </div>
                 <ProgressBar value={s.running ? s.progress : 1} />
                 {s.error && !action && <div className="hint-warn">{s.error}</div>}
+                {showSummary && (
+                  <div>
+                    <Button variant="primary" icon={<ArrowRight size={14} />} onClick={() => navigate("/inbox")} data-testid="review-inbox">
+                      Review in inbox
+                    </Button>
+                  </div>
+                )}
               </div>
 
               {action && (
@@ -116,26 +138,38 @@ export function SyncPage() {
                         : null;
                   const connect = !action && src.source === "agent" && src.state === "error" && /Connect .* in Settings/.test(src.detail ?? "");
                   return (
-                    <div key={src.source} className={`sync-source st-${st}`}>
-                      <span className="sync-state-icon">
-                        {warn || needsYou ? <AlertTriangle size={14} /> : src.state === "done" ? <Check size={14} /> : src.state === "reading" ? <Spinner size={12} /> : src.state === "error" ? <X size={14} /> : <CircleDot size={13} strokeWidth={1.5} />}
-                      </span>
-                      <span className="sync-source-label">
-                        {sourceLabel(src)}
-                      </span>
-                      {detail && (
-                        <span className="muted small ellipsis" title={detail}>
-                          {detail}
+                    <Fragment key={src.source}>
+                      <div className={`sync-source st-${st}`}>
+                        <span className="sync-state-icon">
+                          {warn || needsYou ? <AlertTriangle size={14} /> : src.state === "done" ? <Check size={14} /> : src.state === "reading" ? <Spinner size={12} /> : src.state === "error" ? <X size={14} /> : <CircleDot size={13} strokeWidth={1.5} />}
                         </span>
+                        <span className="sync-source-label">
+                          {sourceLabel(src)}
+                        </span>
+                        {detail && (
+                          <span className="muted small ellipsis" title={detail}>
+                            {detail}
+                          </span>
+                        )}
+                        <span className="spacer" />
+                        {connect && (
+                          <Button size="sm" variant="ghost" onClick={() => navigate("#/settings/mcp")}>
+                            Connect
+                          </Button>
+                        )}
+                        <span className={`sync-state-label st-${st}`}>{needsYou ? "Needs you" : warn ? "Done, some problems" : STATE_LABEL[src.state]}</span>
+                      </div>
+                      {/* Which agent ran and what it skipped stay visible whatever the row's state. */}
+                      {!!src.notes?.length && (
+                        <div className="sync-source-notes" data-testid={`sync-notes-${src.source}`}>
+                          {src.notes.map((n) => (
+                            <div key={n} className="muted small">
+                              {n}
+                            </div>
+                          ))}
+                        </div>
                       )}
-                      <span className="spacer" />
-                      {connect && (
-                        <Button size="sm" variant="ghost" onClick={() => navigate("#/settings/mcp")}>
-                          Connect
-                        </Button>
-                      )}
-                      <span className={`sync-state-label st-${st}`}>{needsYou ? "Needs you" : warn ? "Done, some problems" : STATE_LABEL[src.state]}</span>
-                    </div>
+                    </Fragment>
                   );
                 })}
               </div>

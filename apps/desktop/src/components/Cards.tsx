@@ -3,7 +3,8 @@ import { GitPullRequest, ListChecks } from "lucide-react";
 import { memo } from "react";
 import { agentLabel, fieldLabel, fmtValue, PR_STATE_LABELS, prStateVar } from "../lib/format";
 import { href } from "../lib/router";
-import { PriorityIcon, ProjectDot, Sparkle, StatusIcon } from "./icons";
+import { PriorityIcon, Sparkle, StatusIcon } from "./icons";
+import { ProjectTags } from "./Projects";
 import { Button } from "./ui";
 
 export function PrLine({ pr, compact }: { pr: TaskSummary["pr"]; compact?: boolean }) {
@@ -47,12 +48,7 @@ export const BoardCard = memo(function BoardCard({ t, focused, className, onPoin
       </div>
       <div className="bc-title">{t.title}</div>
       <div className="bc-meta">
-        {t.project && (
-          <span className="bc-proj">
-            <ProjectDot color={t.project_color} size={7} />
-            {t.project}
-          </span>
-        )}
+        {t.projects.length > 0 && <ProjectTags refs={t.projects} className="bc-proj" />}
         {t.subtasks_total > 0 && (
           <span className="bc-sub">
             <ListChecks size={12} strokeWidth={1.5} /> {t.subtasks_done}/{t.subtasks_total}
@@ -75,11 +71,7 @@ export const ListCard = memo(function ListCard({ t, focused, suggestion }: { t: 
         <div className="lc-top">
           <StatusIcon lane={t.lane} />
           <span className="mono task-id">{t.id}</span>
-          {t.project && (
-            <span className="lc-proj">
-              <ProjectDot color={t.project_color} size={7} /> {t.project}
-            </span>
-          )}
+          {t.projects.length > 0 && <ProjectTags refs={t.projects} className="lc-proj" />}
           <span className="lc-prio">
             <PriorityIcon priority={t.priority} size={13} /> {fmtValue(t.priority)}
           </span>
@@ -128,11 +120,7 @@ export const TaskRow = memo(function TaskRow({ t, focused }: { t: TaskSummary; f
         </span>
       )}
       {t.pr && <PrLine pr={t.pr} compact />}
-      {t.project && (
-        <span className="tr-proj">
-          <ProjectDot color={t.project_color} size={7} /> {t.project}
-        </span>
-      )}
+      {t.projects.length > 0 && <ProjectTags refs={t.projects} className="tr-proj" />}
     </a>
   );
 });

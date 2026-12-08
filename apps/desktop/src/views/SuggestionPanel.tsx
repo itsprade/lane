@@ -3,6 +3,7 @@
 import type { Lane, NewTaskDraft, Priority, Project, Proposal } from "@mellow/core/types";
 import { ExternalLink } from "lucide-react";
 import { InlineEditable } from "../components/InlineEditable";
+import { ProjectsPicker, ProjectTags } from "../components/Projects";
 import { SidePanel } from "../components/Overlay";
 import { Avatar, Button, Chip } from "../components/ui";
 import { call } from "../lib/engine";
@@ -19,8 +20,6 @@ export function SuggestionPanel({ p, projects, onClose, onApprove, onSkip }: { p
       toastError(e);
     }
   };
-  const known = d.project ? projects.find((x) => x.key === d.project || x.name.toLowerCase() === d.project!.toLowerCase()) : undefined;
-  const projectValue = known?.key ?? d.project ?? "";
 
   return (
     <SidePanel
@@ -37,16 +36,16 @@ export function SuggestionPanel({ p, projects, onClose, onApprove, onSkip }: { p
         <InlineEditable className="sp-title" value={d.title} required onSave={(v) => void save({ title: v })} ariaLabel="suggested title" testId="suggestion-title" />
       </div>
       <div className="sp-props">
-        <Prop label="Project">
-          <select className="select select-sm" value={projectValue} onChange={(e) => void save({ project: e.target.value || null })} aria-label="Project">
-            <option value="">No project</option>
-            {!known && d.project && <option value={d.project}>{d.project} (new)</option>}
-            {projects.map((x) => (
-              <option key={x.key} value={x.key}>
-                {x.name}
-              </option>
-            ))}
-          </select>
+        <Prop label="Projects">
+          <ProjectsPicker
+            value={d.projects?.length ? d.projects : d.project ? [d.project] : []}
+            onChange={(next) => void save({ projects: next })}
+            trigger={({ toggle }) => (
+              <button type="button" className="prop-value" onClick={toggle} aria-label="Projects">
+                {d.projects?.length || d.project ? <ProjectTags refs={d.projects?.length ? d.projects : [d.project!]} max={4} /> : <span className="muted">No project</span>}
+              </button>
+            )}
+          />
         </Prop>
         <Prop label="Status">
           <select className="select select-sm" value={d.lane ?? "backlog"} onChange={(e) => void save({ lane: e.target.value as Lane })} aria-label="Status">

@@ -15,8 +15,11 @@ export type PrSummary = { url: string; title: string; state: PrState | null; num
 export type TaskSummary = {
   id: string;
   title: string;
+  /** First project (kept for older code). */
   project: string | null;
   project_color: string | null;
+  /** All projects, like tags. */
+  projects: { key: string; color: string | null }[];
   lane: Lane;
   priority: Priority;
   tags: string[];
@@ -96,6 +99,8 @@ export type Settings = {
   github_team_reviews: boolean;
   /** What Mellow calls you ("Good morning, Pradeep"). Null: your Mac account's name. */
   user_name: string | null;
+  /** What you work on and what matters right now, in your words. Agents use it to pick and word tasks. */
+  about_me: string | null;
 };
 
 export type WeekRow = {

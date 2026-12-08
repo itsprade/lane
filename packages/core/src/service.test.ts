@@ -15,10 +15,26 @@ beforeEach(() => {
 const tick = (ms: number) => (clock = new Date(clock.getTime() + ms));
 
 describe("ids", () => {
-  test("per-project sequence, unprojected fallback", () => {
-    expect(lane.createTask({ title: "One", project: "APP" }).id).toBe("APP-1");
-    expect(lane.createTask({ title: "Two", project: "app" }).id).toBe("APP-2");
-    expect(lane.createTask({ title: "Loose" }).id).toBe("TASK-1");
+  test("one running number whatever the projects; older IDs still resolve", () => {
+    expect(lane.createTask({ title: "One", project: "APP" }).id).toBe("M-1");
+    expect(lane.createTask({ title: "Two", projects: ["app", "Hiring"] }).id).toBe("M-2");
+    expect(lane.createTask({ title: "Loose" }).id).toBe("M-3");
+    expect(lane.getTask("m-2").projects.map((p) => p.key)).toEqual(["APP", "HIRI"]);
+  });
+  test("projects work like tags: several per task, filter and counts match any, delete just untags", () => {
+    const t = lane.createTask({ title: "Both", projects: ["APP", "Launch"] });
+    expect(t.project).toBe("APP");
+    lane.createTask({ title: "Only launch", project: "Launch" });
+    expect(lane.listTasks({ project: "LAUN" }).map((x) => x.title).sort()).toEqual(["Both", "Only launch"]);
+    expect(lane.listTasks({ project: "launch" })).toHaveLength(2);
+    expect(lane.listProjects().find((p) => p.key === "APP")?.open_count).toBe(1);
+    expect(lane.listTasks({ project: "APP" })[0]!.projects.map((p) => p.key)).toEqual(["APP", "LAUN"]);
+    const u = lane.updateTask(t.id, { projects: ["Launch", "Ops"] });
+    expect(u.projects.map((p) => p.key)).toEqual(["LAUN", "OPS"]);
+    expect(u.project).toBe("LAUN");
+    lane.deleteProject("LAUN");
+    expect(lane.getTask(t.id).projects.map((p) => p.key)).toEqual(["OPS"]);
+    expect(lane.getTask(t.id).project).toBe("OPS");
   });
   test("a project is just a name: unknown names are created, names and keys both match", () => {
     const t = lane.createTask({ title: "x", project: "Design review" });
@@ -73,13 +89,13 @@ describe("proposals", () => {
     expect(proposal.bucket).toBe("approve");
     expect(lane.getInbox().buckets[0]!.items).toHaveLength(1);
     const undoId = lane.applyProposal(proposal.id);
-    const t = lane.getTask("APP-1");
+    const t = lane.getTask("M-1");
     expect(t.lane).toBe("waiting");
     expect(t.priority).toBe("high");
     expect(t.pr?.number).toBe(42);
     expect(lane.getInbox().total).toBe(0);
     lane.undo([undoId]);
-    expect(() => lane.getTask("APP-1")).toThrow(/not found/);
+    expect(() => lane.getTask("M-1")).toThrow(/not found/);
     expect(lane.getProposal(proposal.id).status).toBe("open");
   });
 
@@ -234,7 +250,7 @@ describe("core follow-ups", () => {
     const since = lane.iso();
     const { proposal } = lane.proposeTask({ title: "W", project: "APP", priority: "low", lane: "waiting", waiting_on: "maya", reason: "r", source: src, confidence: "high" }, "github");
     lane.applyProposal(proposal.id);
-    expect(lane.getTask("APP-1").waiting_on).toBe("maya");
+    expect(lane.getTask("M-1").waiting_on).toBe("maya");
     expect(lane.listProposals(since).map((p) => p.status)).toEqual(["applied"]);
   });
 });

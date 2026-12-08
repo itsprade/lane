@@ -71,5 +71,5 @@ export function branchTitle(name: string): string {
 
 /** Task ids mentioned in a branch name, e.g. "app-12-fix-sync" → ["APP-12"]. */
 export function taskIdsInBranch(name: string): string[] {
-  return [...name.matchAll(/(?:^|[^a-z0-9])([a-z][a-z0-9]{1,9}-\d+)(?=$|[^0-9])/gi)].map((m) => m[1]!.toUpperCase());
+  return [...name.matchAll(/(?:^|[^a-z0-9])([a-z][a-z0-9]{0,9}-\d+)(?=$|[^0-9])/gi)].map((m) => m[1]!.toUpperCase());
 }

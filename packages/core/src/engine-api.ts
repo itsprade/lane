@@ -12,11 +12,81 @@
 //
 // Methods = the MellowService methods listed in packages/mcp/src/engine.ts (SERVICE_METHODS)
 // plus the EngineExtras below.
-import type { AgentName, Bucket } from "./enums.ts";
+import type { AgentName, Bucket, Lane, Priority, ProposalKind } from "./enums.ts";
+import type { Proposal } from "./types.ts";
 
 export type SyncSource = "github" | "local_repos" | "agent" | "slack" | "meetings";
-export type SyncSourceStatus = { source: SyncSource; label: string; state: "next" | "reading" | "done" | "skipped" | "error"; detail: string | null };
-export type SyncFound = { proposal_id: number | null; task_id: string | null; title: string; from: "github" | "git" | "claude-code" | "codex" | "slack" | "meeting"; bucket: Bucket };
+export type SyncSourceStatus = {
+  source: SyncSource;
+  label: string;
+  state: "next" | "reading" | "done" | "skipped" | "error";
+  detail: string | null;
+  /** Plain-words notes that stay on the row whatever its state ("Using Codex: Claude Code isn't signed in"). */
+  notes?: string[];
+};
+export type SyncFound = {
+  proposal_id: number | null;
+  task_id: string | null;
+  title: string;
+  from: "github" | "git" | "claude-code" | "codex" | "slack" | "meeting";
+  bucket: Bucket;
+  kind?: ProposalKind;
+  /** The lane a new task starts in, or the lane a change moves the task to. */
+  lane?: Lane | null;
+  priority?: Priority | null;
+  tags?: string[];
+};
+
+/** What a Get updates run found, from a proposal. */
+export function foundFromProposal(p: Proposal, from: SyncFound["from"], title?: string): SyncFound {
+  const lane = p.new_task ? (p.new_task.lane ?? null) : ((p.changes?.lane?.to as Lane | undefined) ?? null);
+  const priority = p.new_task ? p.new_task.priority : ((p.changes?.priority?.to as Priority | undefined) ?? null);
+  return {
+    proposal_id: p.id,
+    task_id: p.task_id,
+    title: title ?? p.new_task?.title ?? p.task_title ?? p.question ?? p.reason,
+    from,
+    bucket: p.bucket,
+    kind: p.kind,
+    lane,
+    priority,
+    tags: p.new_task?.tags ?? [],
+  };
+}
+
+/**
+ * One plain line for the end of a run: "7 suggestions: 3 waiting on you, 2 finished, 2 new".
+ * Counts only proposals (and, when `open` is given, only ones still waiting in the inbox).
+ * Each suggestion lands in one group: finished, then waiting on you (a question, a review asked of you,
+ * or urgent), then new tasks, then updates to tasks you have.
+ */
+export function summarizeFound(found: SyncFound[], open?: ReadonlySet<number>): { total: number; line: string } {
+  const seen = new Set<number>();
+  const n = { waiting: 0, finished: 0, fresh: 0, updates: 0 };
+  for (const f of found) {
+    if (f.proposal_id == null || seen.has(f.proposal_id) || (open && !open.has(f.proposal_id))) continue;
+    seen.add(f.proposal_id);
+    if (f.lane === "done_week" || f.lane === "done") n.finished++;
+    else if (f.kind === "question" || f.tags?.includes("review") || f.priority === "urgent") n.waiting++;
+    else if (f.kind === "new_task" || (!f.kind && !f.task_id)) n.fresh++;
+    else n.updates++;
+  }
+  const total = seen.size;
+  if (!total) return { total, line: "" };
+  const parts = [
+    n.waiting && `${n.waiting} waiting on you`,
+    n.finished && `${n.finished} finished`,
+    n.fresh && `${n.fresh} new`,
+    n.updates && `${n.updates} ${n.updates === 1 ? "update" : "updates"}`,
+  ].filter(Boolean) as string[];
+  const head = `${total} ${total === 1 ? "suggestion" : "suggestions"}`;
+  return { total, line: parts.length > 1 ? `${head}: ${parts.join(", ")}` : `${head}: ${parts[0]}` };
+}
+
+/** Kinds of the agent's own connectors (MCP servers) that matter to Get updates. */
+export type ConnectorKind = "slack" | "meetings" | "calendar" | "issues";
+/** What the agent can read through its own MCP servers. `checked` is false when Mellow couldn't tell. */
+export type AgentConnectors = { agent: AgentName; checked: boolean; servers: { name: string; ok: boolean; kinds: ConnectorKind[] }[]; has: Record<ConnectorKind, boolean> };
 export type EnrichJob = { task_id: string; agent: AgentName; started_at: string };
 
 export type SyncState = {
@@ -92,6 +162,8 @@ export interface EngineExtras {
   mcpCommands(): { path: string; claude: string; codex_toml: string };
   /** Runs `claude mcp add …` or appends to ~/.codex/config.toml. */
   installMcp(agent: AgentName): Promise<{ ok: boolean; output: string }>;
+  /** The agent's own MCP servers (`claude mcp list` / ~/.codex/config.toml), sorted into Slack, meetings, calendar and issues. */
+  agentConnectors(agent: AgentName): Promise<AgentConnectors>;
   /** Opens the CLI's own sign-in (browser login) in a Terminal window. Poll env() for the result. */
   signIn(target: SignInTarget): Promise<void>;
 }

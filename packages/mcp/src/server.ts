@@ -1,5 +1,5 @@
 import { APP_SLUG, BUCKETS, CONFIDENCES, CONTEXT_KINDS, LANES, MellowError, LINK_KINDS, NEXT_ACTION_OWNERS, PR_STATES, PRIORITIES, SUBTASK_OWNERS, type MellowService } from "@mellow/core";
-import { PROMPTS, renderPrompt } from "@mellow/prompts";
+import { aboutArg, feedbackArg, PROMPTS, renderPrompt } from "@mellow/prompts";
 import { McpServer, ResourceTemplate, type RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import pkg from "../package.json" with { type: "json" };
@@ -66,13 +66,13 @@ export function createServer(lane: MellowService, opts: { clientOverride?: strin
 
   // ── Read ──
   tool("get_guide", "Conventions, enums, priority rules and trust levels. Call once at session start.", {}, () => guideMarkdown(lane), { readOnlyHint: true });
-  tool("list_projects", "List projects (key, name, repo_path, github).", {}, () => lane.listProjects(), { readOnlyHint: true });
+  tool("list_projects", "List projects (key, name, repo_path, github). Projects are names that group tasks, like tags; a task can be in several.", {}, () => lane.listProjects(), { readOnlyHint: true });
   tool(
     "list_tasks",
     "Task summaries. Without lane, returns everything except done.",
     {
       lane: z.union([en("lane", LANES), z.array(en("lane", LANES))]).optional(),
-      project: z.string().optional(),
+      project: z.string().optional().describe("Key or name: tasks in this project (among others)"),
       priority: en("priority", PRIORITIES).optional(),
       has_pr: z.boolean().optional(),
       updated_since: z.string().optional().describe("ISO timestamp"),
@@ -150,7 +150,11 @@ export function createServer(lane: MellowService, opts: { clientOverride?: strin
     "Propose a new task for the user to approve. Search first: a link already on a task is rejected.",
     {
       title: z.string().describe("Verb first, < 70 chars"),
-      project: z.string().optional().describe("Project key or a short name, e.g. \"Billing\". A new name becomes a project when approved. Omit if unclear"),
+      projects: z
+        .array(z.string())
+        .optional()
+        .describe("Projects are names, like tags: one or more existing keys/names or short new names, e.g. [\"Billing\"]. New names are created when approved. Omit if unclear"),
+      project: z.string().optional().describe("Same as projects with one name (older clients)"),
       priority: en("priority", PRIORITIES),
       goal: z.string().optional(),
       done_when: z.string().optional(),
@@ -166,13 +170,14 @@ export function createServer(lane: MellowService, opts: { clientOverride?: strin
   );
   tool(
     "propose_change",
-    "Propose lane, priority, project, title, waiting_on, goal or done_when changes for the user to approve.",
+    "Propose lane, priority, projects, title, waiting_on, goal or done_when changes for the user to approve. projects sets the whole list of project names.",
     {
       id: taskId,
       changes: z
         .object({
           lane: en("lane", LANES).optional(),
           priority: en("priority", PRIORITIES).optional(),
+          projects: z.array(z.string()).optional(),
           project: z.string().optional(),
           title: z.string().optional(),
           waiting_on: z.string().nullable().optional(),
@@ -212,7 +217,7 @@ export function createServer(lane: MellowService, opts: { clientOverride?: strin
     tool(
       "create_task",
       "Create a task directly (only when the user asked you to).",
-      { title: z.string(), project: z.string().optional(), priority: en("priority", PRIORITIES).optional(), lane: en("lane", LANES).optional(), goal: z.string().optional(), done_when: z.string().optional(), links: z.array(linkShape).optional(), reason, source },
+      { title: z.string(), projects: z.array(z.string()).optional(), project: z.string().optional(), priority: en("priority", PRIORITIES).optional(), lane: en("lane", LANES).optional(), goal: z.string().optional(), done_when: z.string().optional(), links: z.array(linkShape).optional(), reason, source },
       (a) => {
         const { reason: _r, source: _s, ...rest } = a;
         const t = lane.createTask({ ...rest, links: rest.links?.map((l) => ({ ...l, state: l.state ?? null })) }, client());
@@ -255,6 +260,9 @@ export function createServer(lane: MellowService, opts: { clientOverride?: strin
       if (p.args.some((a) => a.name === "since") && !values.since) {
         values.since = lane.getSettings().last_sync_at ?? new Date(Date.now() - 86_400_000).toISOString();
       }
+      // Same "about me" and recent dismissals Get updates passes, unless the caller gave their own.
+      if (p.args.some((a) => a.name === "about") && !values.about) values.about = aboutArg(lane.getSettings().about_me);
+      if (p.args.some((a) => a.name === "feedback") && !values.feedback) values.feedback = feedbackArg(lane.recentFeedback(20));
       if (p.name === "work_on_task" || p.name === "enrich_task") {
         if (!values.id) throw new Error(`${p.name} needs a task id`);
         values.id = values.id.toUpperCase();

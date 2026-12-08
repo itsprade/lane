@@ -74,6 +74,8 @@ export async function runEngine(dbPath?: string) {
   watchExternalChanges(db, changed);
   const extras = createExtras(lane, (event, data) => write({ event, data }));
   const allowed = new Set<string>(SERVICE_METHODS);
+  /** `claude mcp list` checks every server's health and can take tens of seconds. */
+  const BACKGROUND_METHODS = new Set(["agentConnectors"]);
 
   write({ event: "ready", data: { db: db.$client.filename } });
 
@@ -86,20 +88,25 @@ export async function runEngine(dbPath?: string) {
       continue;
     }
     const { id, method, params = [] } = msg;
-    try {
-      let result: unknown;
-      if (allowed.has(method)) {
-        result = (lane as unknown as Record<string, (...a: unknown[]) => unknown>)[method]!(...params);
-      } else if (method in extras) {
-        result = await (extras as unknown as Record<string, (...a: unknown[]) => unknown>)[method]!(...params);
-      } else {
-        throw new MellowError(`Unknown method ${method}`);
+    const handle = async () => {
+      try {
+        let result: unknown;
+        if (allowed.has(method)) {
+          result = (lane as unknown as Record<string, (...a: unknown[]) => unknown>)[method]!(...params);
+        } else if (method in extras) {
+          result = await (extras as unknown as Record<string, (...a: unknown[]) => unknown>)[method]!(...params);
+        } else {
+          throw new MellowError(`Unknown method ${method}`);
+        }
+        write({ id, result: result ?? null });
+      } catch (e) {
+        const err = e as Error & { code?: string };
+        write({ id, error: { message: err.message, code: err instanceof MellowError ? err.code : "internal" } });
       }
-      write({ id, result: result ?? null });
-    } catch (e) {
-      const err = e as Error & { code?: string };
-      write({ id, error: { message: err.message, code: err instanceof MellowError ? err.code : "internal" } });
-    }
+    };
+    // Slow, read-only checks answer when they're done, without holding up every other call.
+    if (BACKGROUND_METHODS.has(method)) void handle();
+    else await handle();
   }
   // stdin closed: the app is gone.
   extras.cancelSync();

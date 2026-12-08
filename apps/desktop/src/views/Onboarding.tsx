@@ -1,5 +1,7 @@
 // Onboarding: the same three steps as the sidebar's "Finish setup" card (lib/setup.ts).
-import type { AgentName } from "@mellow/core/types";
+import type { AgentName, Settings } from "@mellow/core/types";
+import { useQueryClient } from "@tanstack/react-query";
+import { AboutMe } from "./settings/Settings";
 import { Check, RefreshCw, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { AgentConnect, agentStatus, useSignIn } from "../components/AgentConnect";
@@ -19,6 +21,7 @@ export function OnboardingPage() {
   const [agent, setAgent] = useState<AgentName>("claude-code");
   const ghSignIn = useSignIn((e) => !!e?.gh_user);
   const setup = useSetupProgress();
+  const qc = useQueryClient();
 
   const finish = async () => {
     try {
@@ -92,6 +95,18 @@ export function OnboardingPage() {
             </p>
             {env.data && !agentStatus(env.data, agent).ready && (
               <p className="muted small onb-why">Finish step 1 first so {agent === "codex" ? "Codex" : "Claude Code"} can build your tasks. Without it, {APP_NAME} only checks GitHub.</p>
+            )}
+            {settings && (
+              <details className="onb-manual" open={!!settings.about_me}>
+                <summary>Tell your agent what you work on (optional)</summary>
+                <AboutMe
+                  value={settings.about_me}
+                  onSave={(v) => {
+                    qc.setQueryData<Settings>(["settings"], (s) => (s ? { ...s, about_me: v } : s));
+                    void call("setSetting", "about_me", v).catch(toastError);
+                  }}
+                />
+              </details>
             )}
             <div className="row gap-8 onb-why">
               <Button variant="primary" icon={<RefreshCw size={14} />} onClick={() => void finish()} data-testid="first-sync">

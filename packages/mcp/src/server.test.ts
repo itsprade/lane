@@ -57,7 +57,7 @@ test("acceptance: 'add a task for PR <url> in mac-app, high' → proposal → ap
   const inbox = await call("get_inbox");
   expect(inbox.total).toBe(1);
   lane.applyProposal(r.proposal.id);
-  const t = await call("get_task", { id: "mac-1" });
+  const t = await call("get_task", { id: "m-1" });
   expect(t.lane).toBe("waiting");
   expect(t.priority).toBe("high");
   expect(t.links[0].url).toBe(PR);
@@ -66,17 +66,17 @@ test("acceptance: 'add a task for PR <url> in mac-app, high' → proposal → ap
 
 test("clear errors for unknown fields and invalid enums", async () => {
   lane.createTask({ title: "A", project: "MAC" });
-  await expect(call("add_context", { id: "MAC-1", kind: "comment", body: "x", source: { title: "me" }, owner: "me" })).rejects.toThrow('Unknown field "owner". Allowed:');
-  await expect(call("propose_change", { id: "MAC-1", changes: { lane: "doing" }, reason: "r", source: { url: PR }, confidence: "high" })).rejects.toThrow(/Invalid lane. Allowed: backlog/);
-  await expect(call("propose_change", { id: "MAC-1", changes: { owner: "x" }, reason: "r", source: { url: PR }, confidence: "high" })).rejects.toThrow('Unknown field "owner"');
+  await expect(call("add_context", { id: "M-1", kind: "comment", body: "x", source: { title: "me" }, owner: "me" })).rejects.toThrow('Unknown field "owner". Allowed:');
+  await expect(call("propose_change", { id: "M-1", changes: { lane: "doing" }, reason: "r", source: { url: PR }, confidence: "high" })).rejects.toThrow(/Invalid lane. Allowed: backlog/);
+  await expect(call("propose_change", { id: "M-1", changes: { owner: "x" }, reason: "r", source: { url: PR }, confidence: "high" })).rejects.toThrow('Unknown field "owner"');
 });
 
 test("sessions: start → working → end writes left_off and logs calls", async () => {
   lane.createTask({ title: "A", project: "MAC" });
-  await call("start_session", { id: "MAC-1", branch: "fix/a" });
-  expect(lane.getTask("MAC-1").agent?.agent).toBe("claude-code");
-  await call("end_session", { id: "MAC-1", summary: "done", left_off: "abc123; next: tests", next_action: { owner: "me", what: "review" } });
-  const t = lane.getTask("MAC-1");
+  await call("start_session", { id: "M-1", branch: "fix/a" });
+  expect(lane.getTask("M-1").agent?.agent).toBe("claude-code");
+  await call("end_session", { id: "M-1", summary: "done", left_off: "abc123; next: tests", next_action: { owner: "me", what: "review" } });
+  const t = lane.getTask("M-1");
   expect(t.agent).toBeNull();
   expect(t.context.at(-1)!.kind).toBe("left_off");
   expect(lane.recentCalls(5).map((c) => c.tool)).toEqual(["end_session", "start_session"]);
@@ -87,11 +87,11 @@ test("get_guide, prompts and resources", async () => {
   expect(guide).toContain("Agents propose, the human approves");
   const { prompts } = await client.listPrompts();
   expect(prompts.map((p) => p.name)).toContain("morning_sync");
-  const p = await client.getPrompt({ name: "work_on_task", arguments: { id: "mac-1" } });
-  expect((p.messages[0]!.content as { text: string }).text).toStartWith("Work on MAC-1 from Mellow.");
+  const p = await client.getPrompt({ name: "work_on_task", arguments: { id: "m-1" } });
+  expect((p.messages[0]!.content as { text: string }).text).toStartWith("Work on M-1 from Mellow.");
   lane.createTask({ title: "Res", project: "MAC" });
-  const r = await client.readResource({ uri: "mellow://task/MAC-1" });
-  expect((r.contents[0] as { text: string }).text).toStartWith("# MAC-1 · Res");
+  const r = await client.readResource({ uri: "mellow://task/M-1" });
+  expect((r.contents[0] as { text: string }).text).toStartWith("# M-1 · Res");
 });
 
 test("direct tools appear when the user enables them", async () => {

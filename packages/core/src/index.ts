@@ -6,4 +6,4 @@ export * from "./db.ts";
 export * from "./service.ts";
 export * as schema from "./schema.ts";
 export type * from "./types.ts";
-export { IDLE_SYNC } from "./engine-api.ts";
+export { foundFromProposal, IDLE_SYNC, summarizeFound } from "./engine-api.ts";
