@@ -3,7 +3,7 @@
 // neighbours slide out of the way (FLIP), and on release the ghost flies into the slot.
 // "This week" is a column for planned tasks that are still in the backlog: dropping a card there
 // plans it, dragging it back to Backlog unplans it, and moving it on keeps it planned.
-import type { Lane, TaskSummary } from "@lane/core/types";
+import type { Lane, TaskSummary } from "@mellow/core/types";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";

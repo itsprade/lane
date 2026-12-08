@@ -1,9 +1,9 @@
-// Menu-bar popover (400×600): quick add, In progress, Waiting, Open Lane ⌘O.
-import type { Task, TaskSummary } from "@lane/core/types";
+// Menu-bar popover (400×600): quick add, In progress, Waiting, Open Mellow ⌘O.
+import type { Task, TaskSummary } from "@mellow/core/types";
 import { GitPullRequest, Inbox, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PrLine } from "../components/Cards";
-import { LaneMark, PriorityIcon, Sparkle, StatusIcon } from "../components/icons";
+import { MellowMark, PriorityIcon, Sparkle, StatusIcon } from "../components/icons";
 import { Kbd } from "../components/ui";
 import { call } from "../lib/engine";
 import { APP_NAME, findPrUrls, LANE_LABELS, MOD, prTitleFromUrl } from "../lib/format";
@@ -63,7 +63,7 @@ export function TrayPage() {
   return (
     <div className="tray">
       <div className="tray-top">
-        <LaneMark size={18} />
+        <MellowMark size={18} />
         <span className="sb-name">{APP_NAME}</span>
         <span className="spacer" />
         {!!counts?.inbox && (

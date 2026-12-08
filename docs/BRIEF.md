@@ -1,9 +1,9 @@
-# Lane — build brief for Claude Code
+# Mellow — build brief for Claude Code
 
 > A local-first Mac app for tracking tasks and the PRs attached to them, driven mainly by AI agents (Claude Code, Codex) through MCP. Open source, no login, no cloud.
 >
 > **Owner:** Pradeep · **Date:** 8 Dec 2026 · **Status:** design done, ready to build
-> **"Lane" is a working name.** Keep it in one constant so it is easy to rename.
+> **"Mellow" is a working name.** Keep it in one constant so it is easy to rename.
 
 ---
 
@@ -27,7 +27,7 @@ Most of the owner's work is a task with a PR attached. Tracking both is scattere
 - **hands a task back to an agent** with one click: copy a short prompt, or open a Claude Code / Codex session in the right repo.
 
 ### The daily loop
-1. **Open Lane → Get updates.** Lane reads GitHub and local git right away, then runs the user's agent headless with the `morning_sync` prompt. The agent writes **proposals**, never direct changes to lanes or priorities.
+1. **Open Mellow → Get updates.** Mellow reads GitHub and local git right away, then runs the user's agent headless with the `morning_sync` prompt. The agent writes **proposals**, never direct changes to lanes or priorities.
 2. **Clear the inbox.** Proposals are grouped by what they need: Approve, Needs input, Review, Blocked, Ready for an agent (plus Drifting and FYI). Multi-select and approve in bulk.
 3. **Work.** Pick up to 3 tasks in progress. Hand clear ones to an agent.
 4. **Agents report back** through MCP (`add_context`, `set_subtasks`, `end_session`). The task shows live "agent working" state.
@@ -37,19 +37,19 @@ Most of the owner's work is a task with a PR attached. Tracking both is scattere
 Developers and design engineers who already use Claude Code or Codex daily and live in GitHub. Single user, one Mac. No teams or sync in v1.
 
 ### Out of scope for v1
-Accounts, cloud sync, team sharing, mobile, Windows/Linux builds (Tauri allows them later), Lane talking to Slack or meeting tools directly, Lane running its own AI model.
+Accounts, cloud sync, team sharing, mobile, Windows/Linux builds (Tauri allows them later), Mellow talking to Slack or meeting tools directly, Mellow running its own AI model.
 
 ---
 
 ## 2. Product principles (do not change without asking)
 
-1. **Local-first, no login.** One SQLite file on the Mac. GitHub through the user's own `gh` CLI. No tokens stored by Lane.
+1. **Local-first, no login.** One SQLite file on the Mac. GitHub through the user's own `gh` CLI. No tokens stored by Mellow.
 2. **Agents propose, the human approves.** Lane, priority, project and title changes from agents become proposals. Context, links and subtasks may be written directly (see trust levels, §6.6).
 3. **The task ID is the pointer.** Prompts carry only `MCP-12`; agents fetch the rest with `get_task`.
 4. **Every write has a source and a reason.** No source, no write. Never invent URLs or PR numbers.
 5. **Search before create.** One piece of work = one task, however many places mention it.
 6. **The MCP server documents itself.** `get_guide` returns the conventions so any agent learns the rules at session start.
-7. **No AI keys in Lane.** "Get updates" runs the user's own installed agent CLI on their own plan.
+7. **No AI keys in Mellow.** "Get updates" runs the user's own installed agent CLI on their own plan.
 
 ---
 
@@ -66,7 +66,7 @@ Accounts, cloud sync, team sharing, mobile, Windows/Linux builds (Tauri allows t
 | Schema / queries | **Drizzle ORM** in a shared package | One schema for app and server |
 | UI → DB | `tauri-plugin-sql` + Drizzle `sqlite-proxy` driver | Keeps SQL in TS |
 | MCP server | **Official MCP TypeScript SDK** (`@modelcontextprotocol/sdk`), stdio transport | Most complete SDK |
-| Server packaging | `bun build --compile` → single `lane-mcp` binary, shipped as a Tauri **sidecar** (`externalBin`) | Agents can launch it even when the app is closed |
+| Server packaging | `bun build --compile` → single `mellow-mcp` binary, shipped as a Tauri **sidecar** (`externalBin`) | Agents can launch it even when the app is closed |
 | GitHub | `gh` CLI (`gh pr view --json …`, `gh search prs`, `gh api`) | No token handling |
 | Git | `git` CLI in each project's `repo_path` | |
 | Tests | Vitest (core + MCP), Playwright for a few UI flows, MCP Inspector for manual checks | |
@@ -76,23 +76,23 @@ Accounts, cloud sync, team sharing, mobile, Windows/Linux builds (Tauri allows t
 
 ### Architecture
 ```
-┌──────────────────────────── Lane.app (Tauri) ────────────────────────────┐
+┌──────────────────────────── Mellow.app (Tauri) ────────────────────────────┐
 │  React UI ──(tauri-plugin-sql + Drizzle proxy)──┐                         │
 │  Rust shell: tray, hotkeys, notifications,      │                         │
 │  spawn gh/git/claude/codex, open terminal,      ▼                         │
-│  poll PRAGMA data_version → emit "db-changed"   lane.db (SQLite, WAL)     │
+│  poll PRAGMA data_version → emit "db-changed"   mellow.db (SQLite, WAL)     │
 └─────────────────────────────────────────────────▲─────────────────────────┘
                                                   │  same file
-Claude Code / Codex ──stdio──> lane-mcp (TS binary, sidecar) ─┘
+Claude Code / Codex ──stdio──> mellow-mcp (TS binary, sidecar) ─┘
 ```
 
-- **DB location:** `~/Library/Application Support/Lane/lane.db`. Override with env `LANE_DB`.
-- **Migrations:** drizzle-kit migrations, bundled. Both the app and `lane-mcp` run pending migrations on start, inside a transaction with a `schema_version` check.
+- **DB location:** `~/Library/Application Support/Mellow/mellow.db`. Override with env `MELLOW_DB`.
+- **Migrations:** drizzle-kit migrations, bundled. Both the app and `mellow-mcp` run pending migrations on start, inside a transaction with a `schema_version` check.
 - **Live refresh:** the Rust side polls `PRAGMA data_version` every 500 ms on its own connection; when it changes, emit a `db-changed` event; the UI invalidates queries. This is how "agent working" updates in real time.
-- **Installing the MCP server:** Settings → MCP shows the absolute path to the bundled `lane-mcp` and one-click / copyable commands:
-  - Claude Code: `claude mcp add lane --scope user -- "/Applications/Lane.app/Contents/MacOS/lane-mcp"`
-  - Codex: add `[mcp_servers.lane] command = "/Applications/Lane.app/Contents/MacOS/lane-mcp"` to `~/.codex/config.toml`
-  - Also offer a symlink to `/usr/local/bin/lane-mcp` (with permission prompt).
+- **Installing the MCP server:** Settings → MCP shows the absolute path to the bundled `mellow-mcp` and one-click / copyable commands:
+  - Claude Code: `claude mcp add mellow --scope user -- "/Applications/Mellow.app/Contents/MacOS/mellow-mcp"`
+  - Codex: add `[mcp_servers.mellow] command = "/Applications/Mellow.app/Contents/MacOS/mellow-mcp"` to `~/.codex/config.toml`
+  - Also offer a symlink to `/usr/local/bin/mellow-mcp` (with permission prompt).
 
 ### Repo layout
 ```
@@ -145,7 +145,7 @@ Package manager: bun workspaces (or pnpm). Strict TypeScript everywhere.
 
 ### App shell (all screens)
 - **Window:** standard macOS window with traffic lights inside the sidebar (use Tauri `titleBarStyle: "Overlay"` + `hiddenTitle`), min size 1100×700.
-- **Sidebar (228 px, `--bg-sidebar`):** Lane mark (gradient square) + name + search button → **Get updates** button (tinted, shows "Synced 09:04" / "Running…" / "Never synced", ⌘R) → **Inbox** with gradient count badge → All tasks + 5 lanes with status icons and counts → **Projects** (colour squares + counts) → MCP status card at the bottom ("MCP server running · stdio · localhost:7411 · Claude Code, Codex connected").
+- **Sidebar (228 px, `--bg-sidebar`):** Mellow mark (gradient square) + name + search button → **Get updates** button (tinted, shows "Synced 09:04" / "Running…" / "Never synced", ⌘R) → **Inbox** with gradient count badge → All tasks + 5 lanes with status icons and counts → **Projects** (colour squares + counts) → MCP status card at the bottom ("MCP server running · stdio · localhost:7411 · Claude Code, Codex connected").
 - **Header (52 px)** on list/board/week: title, **Board / List / Week** segmented switch right after it, spacer, Filter, **New task ⌘N** (gradient).
 
 ### Task detail layout
@@ -231,14 +231,14 @@ Button (primary = gradient + dark text, secondary = border, ghost), Segmented co
 **Task**
 | Field | Type | Who writes | Notes |
 |---|---|---|---|
-| `id` | string | Lane | Project key + number, e.g. `APP-22` |
+| `id` | string | Mellow | Project key + number, e.g. `APP-22` |
 | `title` | string | You (agents propose) | Verb first, < 70 chars |
 | `goal` | text | You | 1–3 sentences |
 | `done_when` | text | You | Required before agent hand-off |
 | `description` | markdown | You or agent | |
 | `lane` | enum | proposal | `backlog` `in_progress` `waiting` `done_week` `done` |
 | `priority` | enum | proposal | `urgent` `high` `medium` `low` `none` |
-| `project` | string | proposal | project key |
+| `project` | string | proposal | project key or name; a new name is created on approve |
 | `tags` | string[] | agent | lowercase single words |
 | `subtasks` | Subtask[] | agent | |
 | `links` | Link[] | agent | |
@@ -246,8 +246,8 @@ Button (primary = gradient + dark text, secondary = border, ghost), Segmented co
 | `next_action` | `{owner: me|agent|person, who?, what}` | agent | drives inbox buckets |
 | `waiting_on` | string | proposal | |
 | `blocked_by` | string[] | agent | task ids, a person, or `ci` |
-| `sessions` | Session[] | Lane | |
-| `created_at`, `updated_at`, `lane_changed_at` | timestamps | Lane | `done_week` → `done` archive uses these |
+| `sessions` | Session[] | Mellow | |
+| `created_at`, `updated_at`, `lane_changed_at` | timestamps | Mellow | `done_week` → `done` archive uses these |
 
 **Supporting records**
 - **Project:** `key`, `name`, `repo_path`, `github` (`owner/repo`), `color`, `default_priority`, `next_number`
@@ -299,14 +299,14 @@ Every write takes `source` and `reason`. Return the updated object.
 
 When trust settings allow it, also expose `create_task`, `update_task`, `move_task` (hidden by default). Return clear errors for unknown fields and invalid enums (e.g. `Unknown field "owner". Allowed: …`).
 
-### 6.3 MCP prompts (shipped as MCP prompts; Claude Code shows them as slash commands, e.g. `/mcp__lane__morning_sync`)
+### 6.3 MCP prompts (shipped as MCP prompts; Claude Code shows them as slash commands, e.g. `/mcp__mellow__morning_sync`)
 `bootstrap(projects?, days=14)`, `morning_sync(since)`, `slack_sweep(channels?, since)`, `meeting_digest(meeting)`, `git_sweep(repos?)`, `enrich_task(id)`, `work_on_task(id, subtask?)`, `wrap_up(id?)`. The UI also has a Prompt library with Copy for agents that don't list MCP prompts.
 
 ### 6.4 Prompt texts (store in `packages/prompts/*.md`)
 
 **Shared rules (prepended to every prompt)**
 ```text
-You are updating Lane, my local task tracker, through the lane MCP server.
+You are updating Mellow, my local task tracker, through the mellow MCP server.
 1. Call get_guide once at the start and follow its conventions.
 2. Use only the sources named below. If a connector or CLI is missing,
    skip that source and say so in your final summary. Never guess.
@@ -327,7 +327,7 @@ You are updating Lane, my local task tracker, through the lane MCP server.
 Build my task list from scratch for the last {days} days.
 Projects: {projects}
 
-Leads: new work on GitHub and in my repos that isn't in Lane yet.
+Leads: new work on GitHub and in my repos that isn't in Mellow yet.
 {leads}
 
 Read these next to the leads:
@@ -355,19 +355,22 @@ Steps:
 5. Lane: my PR waiting on review -> waiting (waiting_on = reviewer),
    work I'm coding now -> in_progress, a review asked of me ->
    backlog with tag review, everything else -> backlog.
-6. add_project only for a repo where I write code (my PRs or
-   branches), never just because someone asked me for a review.
+6. project is a short name that groups the work ("Billing",
+   "Hiring"), like a tag. Reuse an existing one when it fits; a new
+   name is created when I approve. Leave it empty if nothing fits.
+   Call add_project with github/repo_path only for a repo where I
+   write code, never just because someone asked me for a review.
 ```
 
 **morning_sync (what "Get updates" runs)**
 ```text
-Sync Lane with everything that happened since {since}.
+Sync Mellow with everything that happened since {since}.
 
-Leads: new work on GitHub and in my repos that isn't in Lane yet.
+Leads: new work on GitHub and in my repos that isn't in Mellow yet.
 {leads}
 
 1. list_tasks for lanes in_progress and waiting, plus done_week.
-   Lane already proposes lane moves for linked PRs (merged, review
+   Mellow already proposes lane moves for linked PRs (merged, review
    requested, changes requested); only open a PR with gh for detail.
 2. Slack and meetings since {since}: run the slack_sweep and
    meeting_digest rules, but only for existing tasks and new asks to me.
@@ -416,7 +419,7 @@ Do not create tasks for other people's action items.
 
 **git_sweep**
 ```text
-Compare git and GitHub with Lane for {repos}.
+Compare git and GitHub with Mellow for {repos}.
 - Branch with commits, no task -> propose_task (lane in_progress).
 - Open PR, no task -> propose_task, or add_link to the matching task.
 - In progress with no commits in 3 days -> set_next_action bucket drifting.
@@ -438,9 +441,9 @@ Make task {id} ready to hand off.
    files involved, constraints, people to ask.
 ```
 
-**work_on_task (the hand-off message Lane copies / launches)**
+**work_on_task (the hand-off message Mellow copies / launches)**
 ```text
-Work on {id} from Lane. Call start_session, then get_task {id} for the
+Work on {id} from Mellow. Call start_session, then get_task {id} for the
 goal, done_when, subtasks and links. Start with {subtask or the first
 open subtask}. Tick subtasks as you finish them. If you need a decision
 from me, use ask_question and stop. When done, or when you stop, call
@@ -457,7 +460,7 @@ set_next_action. Keep each left_off under 60 words.
 
 ### 6.5 Conventions returned by `get_guide`
 **Priority:** `urgent` = someone blocked today / prod broken / due < 24 h · `high` = committed this week, or a review requested of me > 1 day ago · `medium` = planned, no date · `low` = nice to have · `none` = untriaged.
-**Projects:** a task's project is the repo it changes; otherwise the project named by the source; otherwise leave empty → Needs input.
+**Projects:** a project is just a name that groups tasks, like a tag; a folder and GitHub repo are optional. A task's project is the repo it changes; otherwise the project named by the source; otherwise a short new name, or empty. A name that doesn't exist yet never blocks: it becomes a project when the suggestion is approved. Users are never asked to create projects first.
 **Links:** PRs always as links; Slack = message permalink; meetings = recording/notes link with date in title.
 **Context entries:** one fact, < 60 words; `left_off` names last commit, what's half done, next step.
 
@@ -473,7 +476,7 @@ set_next_action. Keep each left_off under 60 words.
 | Delete / archive | Not available to agents |
 
 ### 6.7 Resources
-`lane://guide`, `lane://task/{id}` (markdown), `lane://inbox`.
+`mellow://guide`, `mellow://task/{id}` (markdown), `mellow://inbox`.
 
 ---
 
@@ -481,7 +484,7 @@ set_next_action. Keep each left_off under 60 words.
 
 ### Get updates
 1. **Fast pass (no AI, < 5 s):** only things I'm directly involved in, active in the last 45 days: my PRs, reviews asked of me by name (team requests only if Settings → "Include team review requests" is on), issues assigned to me (`gh search … --updated >=<date>`), and recent branches (`git for-each-ref`). It never creates tasks. It proposes lane moves for tasks that already link a PR (merged → done_week, or done if merged before this week; review requested → waiting; changes requested → in_progress), and lists everything new as **leads**. Repos with my PRs or recent commits become projects; a review request never adds one.
-2. **Deep pass (agent):** the agent turns leads into tasks, reading Slack and meetings next to them, grouping what belongs together, and proposing done_week / done for finished work. First run: `bootstrap` over 45 days; later runs: `morning_sync` since `last_sync_at`. Leads are passed in the prompt. With no agent installed or connected, the run says so with a Connect button and creates nothing new. Spawn the default agent headless, e.g. `claude -p "<prompt>" --allowedTools "mcp__lane__*,Bash(gh:*),Bash(git:*)"` or `codex exec "<prompt>"`, cwd = home. Stream stdout to the sync screen; parse nothing — proposals arrive through MCP.
+2. **Deep pass (agent):** the agent turns leads into tasks, reading Slack and meetings next to them, grouping what belongs together, and proposing done_week / done for finished work. First run: `bootstrap` over 45 days; later runs: `morning_sync` since `last_sync_at`. Leads are passed in the prompt. With no agent installed or connected, the run says so with a Connect button and creates nothing new. Spawn the default agent headless, e.g. `claude -p "<prompt>" --allowedTools "mcp__mellow__*,Bash(gh:*),Bash(git:*)"` or `codex exec "<prompt>"`, cwd = home. Stream stdout to the sync screen; parse nothing — proposals arrive through MCP.
 3. Show per-source progress (screen 2). Cancel kills the child process.
 4. On finish: update `last_sync_at` (not when the agent couldn't run), notify if the inbox has items, go to the inbox.
 5. Optional schedule: run on wake / at a set time (Settings).
@@ -501,19 +504,24 @@ Group by bucket in the order Approve → Needs input → Review → Blocked → 
 A task shows the banner while it has a session with `ended_at` null and `last_call_at` within 10 minutes. Any MCP call with a task id updates `last_call_at`.
 
 ### Menu bar
-Tray icon with a badge when the inbox has Needs input / Review items. Popover (400×600, see exploration F3): quick-add field (pasting a PR URL attaches it), In progress list, Waiting list, "Open Lane ⌘O".
+Tray icon with a badge when the inbox has Needs input / Review items. Popover (400×600, see exploration F3): quick-add field (pasting a PR URL attaches it), In progress list, Waiting list, "Open Mellow ⌘O".
 
 ### Onboarding
 Screen 1. Detect `claude`, `codex`, `gh` on PATH (`which`) and `gh auth status`. Show install hints when missing. Offer to scan `~/code`, `~/Developer`, `~/Projects` for git repos and propose projects.
+
+Connecting an agent is three checks with one button for whatever is next: **installed** (a How to install link) → **signed in** (`claude auth status` / `codex login status`; Sign in opens `claude auth login` / `codex login` in Terminal and Mellow watches until it's done) → **connected to Mellow** (Connect registers the MCP server). The same block is in Settings → Connect an agent. GitHub has the same Sign in button (`gh auth login --web`). Get updates checks sign-in before it runs the agent. If the agent isn't installed, connected or signed in, the run doesn't fail: it shows "One more step" with the same three checks, the agent row says "Needs you", and once the step is done Get updates runs again by itself. Copy-paste setup stays under "Set it up by hand".
+
+### Suggested tasks
+A suggested new task isn't a task until it's approved, so it has no task page. Clicking its title in the Inbox opens a preview panel with everything the agent drafted (project, status, priority, goal, done when, subtasks, links, why and source). Fields can be edited there before Approve and create task, or Dismiss.
 
 ---
 
 ## 8. Non-functional
 - Cold start < 1 s to first paint; board with 500 tasks renders < 100 ms.
 - All writes in transactions; WAL; `busy_timeout = 5000`.
-- No network calls from Lane except `gh` and the updater.
+- No network calls from Mellow except `gh` and the updater.
 - Accessible: real buttons/inputs, visible focus ring, 4.5:1 text contrast (tokens above pass), full keyboard use.
-- Logs in `~/Library/Logs/Lane/`. MCP calls logged (tool, client, task id, result) for the "Recent calls" view.
+- Logs in `~/Library/Logs/Mellow/`. MCP calls logged (tool, client, task id, result) for the "Recent calls" view.
 
 ---
 
@@ -535,7 +543,7 @@ Screen 1. Detect `claude`, `codex`, `gh` on PATH (`which`) and `gh auth status`.
 - Merging a linked PR then pressing Get updates → "Done this week" proposal in the Approve group.
 - Hand off → Terminal opens in the repo running `claude` with the prompt; the task shows the working banner; `end_session` writes a left-off entry.
 - Inline edits save on Enter/blur and survive restart.
-- App closed: agents can still read/write through `lane-mcp`; changes show when the app opens.
+- App closed: agents can still read/write through `mellow-mcp`; changes show when the app opens.
 
 ## 11. Open questions (ask the owner)
 1. Task IDs per project (`APP-22`, assumed) or one global sequence (`LANE-42`)?

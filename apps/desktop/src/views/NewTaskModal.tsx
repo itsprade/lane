@@ -1,5 +1,5 @@
 // New task modal (Flow-15, ⌘N).
-import type { Lane, Priority, SubtaskOwner, Task } from "@lane/core/types";
+import type { Lane, Priority, SubtaskOwner, Task } from "@mellow/core/types";
 import { ChevronDown, GitPullRequest, Plus, Tag, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { PriorityIcon, ProjectDot, StatusIcon } from "../components/icons";

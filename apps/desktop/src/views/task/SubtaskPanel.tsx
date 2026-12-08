@@ -1,5 +1,5 @@
 // Subtask side panel (Flow-14, 460 px).
-import type { Task } from "@lane/core/types";
+import type { Task } from "@mellow/core/types";
 import { ArrowUpRight, Trash } from "lucide-react";
 import { Sparkle } from "../../components/icons";
 import { InlineEditable } from "../../components/InlineEditable";

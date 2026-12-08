@@ -1,4 +1,4 @@
-//! Bridge to the engine child process (`lane-mcp engine`), JSON lines on stdio.
+//! Bridge to the engine child process (`mellow-mcp engine`), JSON lines on stdio.
 //! Contract: packages/core/src/engine-api.ts.
 //!
 //!   → {"id":1,"method":"listTasks","params":[...]}
@@ -214,13 +214,13 @@ impl<R: Runtime> Supervisor<R> {
         let mut cmd = Command::new(&launch.program);
         cmd.args(&launch.args)
             .env("PATH", path_env)
-            .env("LANE_MCP_PATH", &launch.lane_mcp_path)
+            .env("MELLOW_MCP_PATH", &launch.mellow_mcp_path)
             .env("LANE_APP", product)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
-        // LANE_DB (if set) is inherited from our environment.
+        // MELLOW_DB (if set) is inherited from our environment.
         if let Some(cwd) = &launch.cwd {
             cmd.current_dir(cwd);
         }

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { LaneService, openDb } from "@lane/core";
+import { MellowService, openDb } from "@mellow/core";
 import type { AgentProcess } from "./controller.ts";
 import { EnrichRunner } from "./enrich.ts";
 import type { Runner } from "./run.ts";
@@ -11,7 +11,7 @@ function fakeChild(lines: string[], code: number): AgentProcess {
 }
 
 function setup(child: AgentProcess, run: Runner = okRun, claude: string | null = "/x/claude") {
-  const lane = new LaneService(openDb(":memory:"));
+  const lane = new MellowService(openDb(":memory:"));
   const t = lane.createTask({ title: "Thin task" });
   const calls: { argv: string[]; cwd: string }[] = [];
   const changes: number[] = [];

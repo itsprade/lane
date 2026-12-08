@@ -1,7 +1,7 @@
-import type { Bucket, ContextKind, Lane, PrState, Priority } from "@lane/core/types";
+import type { Bucket, ContextKind, Lane, PrState, Priority } from "@mellow/core/types";
 
-/** Mirrors packages/core/src/name.ts (can't runtime-import @lane/core in the browser). */
-export const APP_NAME = "Lane";
+/** Mirrors packages/core/src/name.ts (can't runtime-import @mellow/core in the browser). */
+export const APP_NAME = "Mellow";
 
 export const LANES: Lane[] = ["backlog", "in_progress", "waiting", "done_week", "done"];
 export const LANE_LABELS: Record<Lane, string> = {
@@ -72,7 +72,8 @@ export function actorStyle(actor: string | null | undefined): { initials: string
   if (a === "git") return { initials: "GT", color: "var(--av-github)", label: "Git" };
   if (a.includes("slack")) return { initials: "SL", color: "var(--av-slack)", label: "Slack" };
   if (a.includes("meeting")) return { initials: "MT", color: "var(--av-meeting)", label: "Meeting" };
-  if (a === "lane") return { initials: "LN", color: "var(--brand-solid)", label: APP_NAME };
+  // "lane" is what rows written before the rename to Mellow carry.
+  if (a === "mellow" || a === "lane") return { initials: "M", color: "var(--brand-solid)", label: APP_NAME };
   const words = actor!.replace(/[^a-zA-Z0-9 ]/g, " ").trim().split(/\s+/);
   const initials = ((words[0]?.[0] ?? "?") + (words[1]?.[0] ?? words[0]?.[1] ?? "")).toUpperCase();
   return { initials, color: "var(--text-3)", label: actor! };

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { defineConfig } from "@playwright/test";
 
 /** Fresh database per run; the Vite bridge spawns the engine against it. */
-export const E2E_DB = join(tmpdir(), "lane-e2e.db");
+export const E2E_DB = join(tmpdir(), "mellow-e2e.db");
 const PORT = 5199;
 
 export default defineConfig({
@@ -16,7 +16,7 @@ export default defineConfig({
   webServer: {
     command: `rm -f "${E2E_DB}" "${E2E_DB}-wal" "${E2E_DB}-shm" && bunx vite --port ${PORT} --strictPort --bypass-lock`,
     url: `http://localhost:${PORT}`,
-    env: { LANE_DB: E2E_DB, VITE_PORT: String(PORT) },
+    env: { MELLOW_DB: E2E_DB, VITE_PORT: String(PORT) },
     reuseExistingServer: false,
     timeout: 60_000,
   },

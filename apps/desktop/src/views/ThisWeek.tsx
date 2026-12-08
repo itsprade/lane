@@ -1,5 +1,5 @@
 // This week: what you planned to do this week, what carried over from last week, and what's done.
-import type { TaskSummary } from "@lane/core/types";
+import type { TaskSummary } from "@mellow/core/types";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
 import { NavIcon } from "../components/icons";

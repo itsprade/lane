@@ -2,7 +2,7 @@
 //   → {"id":1,"method":"listTasks","params":[{"lane":"in_progress"}]}
 //   ← {"id":1,"result":[...]}            or {"id":1,"error":{"message":"…","code":"invalid"}}
 //   ← {"event":"db-changed"}              (own writes and other processes' writes)
-import { LaneError, LaneService, openDb, watchExternalChanges } from "@lane/core";
+import { MellowError, MellowService, openDb, watchExternalChanges } from "@mellow/core";
 import { createExtras } from "./extras.ts";
 
 /** Service methods the UI may call. Anything else is rejected. */
@@ -68,7 +68,7 @@ export async function runEngine(dbPath?: string) {
     }, 30);
   };
   const db = openDb(dbPath);
-  const lane = new LaneService(db, { onWrite: changed });
+  const lane = new MellowService(db, { onWrite: changed });
   lane.rollWeek();
   setInterval(() => lane.rollWeek(), 60 * 60_000);
   watchExternalChanges(db, changed);
@@ -93,12 +93,12 @@ export async function runEngine(dbPath?: string) {
       } else if (method in extras) {
         result = await (extras as unknown as Record<string, (...a: unknown[]) => unknown>)[method]!(...params);
       } else {
-        throw new LaneError(`Unknown method ${method}`);
+        throw new MellowError(`Unknown method ${method}`);
       }
       write({ id, result: result ?? null });
     } catch (e) {
       const err = e as Error & { code?: string };
-      write({ id, error: { message: err.message, code: err instanceof LaneError ? err.code : "internal" } });
+      write({ id, error: { message: err.message, code: err instanceof MellowError ? err.code : "internal" } });
     }
   }
   // stdin closed: the app is gone.

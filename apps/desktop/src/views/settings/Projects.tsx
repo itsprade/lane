@@ -1,4 +1,4 @@
-import type { Priority, Project } from "@lane/core/types";
+import type { Priority, Project } from "@mellow/core/types";
 import { Trash } from "lucide-react";
 import { useState } from "react";
 import { InlineEditable } from "../../components/InlineEditable";
@@ -18,8 +18,8 @@ export function ProjectForm({ onDone }: { onDone?: () => void }) {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await call("createProject", { key, name: name || key, repo_path: repo.trim() || null, github: github.trim() || null });
-      toast(`Added ${key.toUpperCase()}`, "success");
+      const p = await call<Project>("createProject", { key: key.trim() || null, name: name.trim() || key, repo_path: repo.trim() || null, github: github.trim() || null });
+      toast(`Added ${p.name}`, "success");
       setKey("");
       setName("");
       setRepo("");
@@ -32,11 +32,11 @@ export function ProjectForm({ onDone }: { onDone?: () => void }) {
   };
   return (
     <form className="project-form" onSubmit={submit}>
-      <input className="input mono" placeholder="CODE" value={key} onChange={(e) => setKey(e.target.value.toUpperCase())} aria-label="Key" required maxLength={10} style={{ width: 90 }} />
       <input className="input" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} aria-label="Name" />
-      <input className="input mono" placeholder="Code folder, e.g. ~/code/app" value={repo} onChange={(e) => setRepo(e.target.value)} aria-label="Code folder" />
-      <input className="input mono" placeholder="GitHub owner/repo" value={github} onChange={(e) => setGithub(e.target.value)} aria-label="GitHub" />
-      <Button variant="primary" size="sm" type="submit" disabled={!key}>
+      <input className="input mono" placeholder="Code (optional)" value={key} onChange={(e) => setKey(e.target.value.toUpperCase())} aria-label="Key" maxLength={10} style={{ width: 130 }} />
+      <input className="input mono" placeholder="Code folder (optional)" value={repo} onChange={(e) => setRepo(e.target.value)} aria-label="Code folder" />
+      <input className="input mono" placeholder="GitHub owner/repo (optional)" value={github} onChange={(e) => setGithub(e.target.value)} aria-label="GitHub" />
+      <Button variant="primary" size="sm" type="submit" disabled={!name.trim() && !key.trim()}>
         Add project
       </Button>
     </form>
@@ -49,7 +49,7 @@ export function ProjectsSettings() {
   return (
     <div className="settings-section">
       <h2>Projects</h2>
-      <p className="muted small">The short code starts each task's number, like APP-12.</p>
+      <p className="muted small">A project is just a name to group tasks. A folder and GitHub repo are optional; the short code starts each task's number, like APP-12, and is picked for you if left empty.</p>
       <div className="table projects-table">
         <div className="tr th">
           <span>Short code</span>

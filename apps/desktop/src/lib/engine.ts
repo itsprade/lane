@@ -1,6 +1,6 @@
-// The only way the UI talks to data: the engine (`lane-mcp engine`).
+// The only way the UI talks to data: the engine (`mellow-mcp engine`).
 // In Tauri: `engine_call` command + Tauri events. In a plain browser: the Vite bridge (vite.config.ts).
-import type { SyncState } from "@lane/core/types";
+import type { SyncState } from "@mellow/core/types";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 

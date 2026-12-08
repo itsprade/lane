@@ -65,7 +65,7 @@ function MainApp({ route }: { route: Route }) {
     const h = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
       const k = e.key.toLowerCase();
-      // ⌘Z undoes the last Lane action; inside a text field it stays the field's own undo.
+      // ⌘Z undoes the last Mellow action; inside a text field it stays the field's own undo.
       if (k === "z" && !e.shiftKey && !isTypingTarget(e.target) && !document.querySelector(".scrim")) {
         e.preventDefault();
         void undoLast();
@@ -104,7 +104,7 @@ function MainApp({ route }: { route: Route }) {
         if (a === "get-updates") void startUpdates();
       }),
       onNavigateRequest((h) => navigate(h)),
-      onEngineExited(() => toast("Lane hit a snag. Restarting…", "error")),
+      onEngineExited(() => toast("Mellow hit a snag. Restarting…", "error")),
     ];
     return () => offs.forEach((p) => void p.then((off) => off()));
   }, []);

@@ -1,5 +1,5 @@
 // Search (sidebar button / ⌘K): engine search over titles, links, context.
-import type { SearchHit } from "@lane/core/types";
+import type { SearchHit } from "@mellow/core/types";
 import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import { useEffect, useState } from "react";

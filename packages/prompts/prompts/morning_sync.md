@@ -1,16 +1,16 @@
 ---
 title: Morning sync
-description: What "Get updates" runs. Sync Lane with everything since the last sync.
+description: What "Get updates" runs. Sync Mellow with everything since the last sync.
 args: since, leads?
 shared: true
 ---
-Sync Lane with everything that happened since {since}.
+Sync Mellow with everything that happened since {since}.
 
-Leads: new work on GitHub and in my repos that isn't in Lane yet.
+Leads: new work on GitHub and in my repos that isn't in Mellow yet.
 {leads}
 
 1. list_tasks for lanes in_progress and waiting, plus done_week.
-   Lane already proposes lane moves for linked PRs (merged, review
+   Mellow already proposes lane moves for linked PRs (merged, review
    requested, changes requested); only open a PR with gh for detail.
 2. Slack and meetings since {since}: run the slack_sweep and
    meeting_digest rules, but only for existing tasks and new asks to me.

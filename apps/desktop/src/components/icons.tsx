@@ -1,4 +1,4 @@
-import type { Lane, Priority } from "@lane/core/types";
+import type { Lane, Priority } from "@mellow/core/types";
 import { type CSSProperties, useId } from "react";
 
 /** 4-point star: marks anything agent-related. Agent UI passes var(--agent-text): drawn with the brand gradient. */
@@ -106,7 +106,7 @@ export function ProjectDot({ color, size = 8 }: { color: string | null | undefin
   return <span className="proj-dot" style={{ background: color ?? "var(--text-4)", width: size, height: size }} />;
 }
 
-export function LaneMark({ size = 20 }: { size?: number }) {
+export function MellowMark({ size = 20 }: { size?: number }) {
   return (
     <span className="lane-mark" style={{ width: size, height: size }}>
       <svg width={size * 0.6} height={size * 0.6} viewBox="0 0 12 12" aria-hidden>

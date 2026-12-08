@@ -1,11 +1,13 @@
 // Get updates running (Flow-02).
-import type { SyncState } from "@lane/core/types";
+import type { SyncState } from "@mellow/core/types";
 import { AlertTriangle, ArrowRight, Check, CircleDot, RefreshCw, X } from "lucide-react";
+import { AgentConnect, agentStatus } from "../components/AgentConnect";
+import { useEffect, useRef } from "react";
 import { Avatar, Button, Chip, Empty, ProgressBar, Spinner } from "../components/ui";
 import { startUpdates } from "../lib/actions";
 import { call } from "../lib/engine";
-import { BUCKET_LABELS, clock } from "../lib/format";
-import { useSyncState } from "../lib/queries";
+import { agentLabel, BUCKET_LABELS, clock } from "../lib/format";
+import { useEnv, useSyncState } from "../lib/queries";
 import { href, navigate } from "../lib/router";
 import { toastError } from "../lib/toast";
 import { useQueryClient } from "@tanstack/react-query";
@@ -19,7 +21,21 @@ const sourceLabel = (src: Source) => (src.source === "local_repos" ? "Code on th
 
 export function SyncPage() {
   const s = useSyncState().data;
+  const env = useEnv();
   const qc = useQueryClient();
+  // When the run stopped for something only the user can do (sign in, connect), pick up by itself once it's done.
+  const action = s && !s.running ? s.action : null;
+  const ready = action ? agentStatus(env.data, action.agent).ready : false;
+  const wasReady = useRef(ready);
+  // The cached setup check may be old: look again as soon as the run asks for a step.
+  const actionKey = action ? `${action.kind}:${action.agent}:${s?.finished_at}` : null;
+  useEffect(() => {
+    if (actionKey) void env.refetch();
+  }, [actionKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (action && ready && !wasReady.current) void startUpdates();
+    wasReady.current = ready;
+  }, [action, ready]);
   if (!s) return <div className="page loading" />;
   const started = !!s.started_at;
   const problems = !s.running && s.sources.some((x) => x.state === "error" || (x.state === "done" && hasErrors(x.detail)));
@@ -59,34 +75,50 @@ export function SyncPage() {
         <div className="sync">
           {!started ? (
             <Empty center title="No updates yet" icon={<RefreshCw size={22} />}>
-              Lane checks GitHub and the code on this Mac, then your agent reads Slack and meetings and turns what's new into tasks. Nothing changes until you approve it.
+              Mellow checks GitHub and the code on this Mac, then your agent reads Slack and meetings and turns what's new into tasks. Nothing changes until you approve it.
             </Empty>
           ) : (
             <>
               <div className="sync-hero">
-                <div className="sync-title">{s.running ? "Checking what changed…" : s.error ? "Update stopped" : problems ? "Finished, with a few problems" : "Up to date"}</div>
+                <div className="sync-title">{s.running ? "Checking what changed…" : action ? "One more step" : s.error ? "Update stopped" : problems ? "Finished, with a few problems" : "Up to date"}</div>
                 <div className="muted">{s.running ? `Started ${clock(s.started_at)}` : s.finished_at ? `Finished ${clock(s.finished_at)}` : ""}</div>
                 <ProgressBar value={s.running ? s.progress : 1} />
-                {s.error && <div className="hint-warn">{s.error}</div>}
+                {s.error && !action && <div className="hint-warn">{s.error}</div>}
               </div>
+
+              {action && (
+                <div className="sync-action card" data-testid="sync-action">
+                  <div className="sync-action-title">
+                    {action.kind === "sign_in" ? `Sign in to ${agentLabel(action.agent)}` : action.kind === "install" ? `Install ${agentLabel(action.agent)}` : `Connect ${agentLabel(action.agent)} to Mellow`}
+                  </div>
+                  <p className="muted small">
+                    Mellow checked GitHub and the code on this Mac. {agentLabel(action.agent)} turns what's new into tasks, and it
+                    {action.kind === "sign_in" ? " needs you to sign in first. It opens your browser." : action.kind === "install" ? " isn't on this Mac yet." : " needs to be connected to Mellow first."} Once it's ready,
+                    Mellow carries on by itself.
+                  </p>
+                  <AgentConnect agent={action.agent} />
+                </div>
+              )}
 
               <div className="sync-sources card">
                 {s.sources.map((src) => {
                   // A source can finish with partial errors ("… · 4 errors: …"): show that, not a plain green Done.
                   const warn = src.state === "done" && hasErrors(src.detail);
-                  const st = warn ? "warn" : src.state;
+                  const needsYou = !!action && src.source === "agent";
+                  const st = warn || needsYou ? "warn" : src.state;
                   // Engine detail strings only help when something went wrong; a clean finish gets a plain summary.
-                  const detail =
-                    warn || src.state === "error" || src.state === "skipped"
+                  const detail = needsYou
+                    ? "Waiting for you"
+                    : warn || src.state === "error" || src.state === "skipped"
                       ? src.detail
                       : src.state === "done"
                         ? foundSummary(s.found.filter((f) => FROM[src.source]?.includes(f.from)).length, src.source === "agent" ? null : forAgent(src.detail))
                         : null;
-                  const connect = src.source === "agent" && src.state === "error" && /Connect .* in Settings/.test(src.detail ?? "");
+                  const connect = !action && src.source === "agent" && src.state === "error" && /Connect .* in Settings/.test(src.detail ?? "");
                   return (
                     <div key={src.source} className={`sync-source st-${st}`}>
                       <span className="sync-state-icon">
-                        {warn ? <AlertTriangle size={14} /> : src.state === "done" ? <Check size={14} /> : src.state === "reading" ? <Spinner size={12} /> : src.state === "error" ? <X size={14} /> : <CircleDot size={13} strokeWidth={1.5} />}
+                        {warn || needsYou ? <AlertTriangle size={14} /> : src.state === "done" ? <Check size={14} /> : src.state === "reading" ? <Spinner size={12} /> : src.state === "error" ? <X size={14} /> : <CircleDot size={13} strokeWidth={1.5} />}
                       </span>
                       <span className="sync-source-label">
                         {sourceLabel(src)}
@@ -102,7 +134,7 @@ export function SyncPage() {
                           Connect
                         </Button>
                       )}
-                      <span className={`sync-state-label st-${st}`}>{warn ? "Done, some problems" : STATE_LABEL[src.state]}</span>
+                      <span className={`sync-state-label st-${st}`}>{needsYou ? "Needs you" : warn ? "Done, some problems" : STATE_LABEL[src.state]}</span>
                     </div>
                   );
                 })}

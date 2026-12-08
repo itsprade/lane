@@ -1,10 +1,10 @@
-import type { Settings, SyncState } from "@lane/core/types";
+import type { Settings, SyncState } from "@mellow/core/types";
 import { call } from "./engine";
 import { queryClient } from "./query-client";
 import { qk } from "./queries";
 import { navigate } from "./router";
 import { toast, toastError } from "./toast";
-import type { ApplyResult } from "@lane/core/types";
+import type { ApplyResult } from "@mellow/core/types";
 import { forgetUndo, pushUndo } from "./undo";
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;

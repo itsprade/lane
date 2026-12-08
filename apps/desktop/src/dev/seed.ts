@@ -1,7 +1,7 @@
 // "Seed demo data" (Settings → Developer). Everything the engine allows goes through call();
 // proposals, an agent session and MCP call logs need the dev bridge (/__dev/seed-extras), since
 // the engine doesn't expose propose_* / start_session to the app.
-import type { Lane, Priority, Project, Task, TaskSummary } from "@lane/core/types";
+import type { Lane, Priority, Project, Task, TaskSummary } from "@mellow/core/types";
 import { call, isTauri } from "../lib/engine";
 
 type DemoTask = {
@@ -109,7 +109,7 @@ export const DEMO_TASKS: DemoTask[] = [
     title: "Write launch blog post",
     lane: "backlog",
     priority: "high",
-    goal: "Announce Lane 0.1 with a 90-second GIF.",
+    goal: "Announce Mellow 0.1 with a 90-second GIF.",
     done_when: "Draft in Notion reviewed by Maya.",
     subtasks: [{ title: "Outline", owner: "agent" }, { title: "Record GIF" }],
     next_action: { owner: "agent", what: "Draft the outline from the README" },

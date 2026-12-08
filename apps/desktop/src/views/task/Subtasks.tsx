@@ -1,5 +1,5 @@
 // Subtasks inline (Flow-13): tick, inline edit, owner, hover actions, new-subtask row with Me/Agent, ↵ add, ⇥ indent.
-import type { SubtaskOwner, SubtaskRow, Task } from "@lane/core/types";
+import type { SubtaskOwner, SubtaskRow, Task } from "@mellow/core/types";
 import { PanelRightOpen, Plus, Trash } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { Sparkle } from "../../components/icons";

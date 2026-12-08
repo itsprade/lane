@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { Lane } from "@lane/core/types";
+import type { Lane } from "@mellow/core/types";
 
 export type Route =
   | { name: "inbox" }

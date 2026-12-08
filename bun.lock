@@ -10,8 +10,8 @@
       },
     },
     "apps/desktop": {
-      "name": "@lane/desktop",
-      "version": "0.1.0",
+      "name": "@mellow/desktop",
+      "version": "0.1.0-beta.3",
       "dependencies": {
         "@fontsource/inter": "5.3.1",
         "@fontsource/jetbrains-mono": "5.3.1",
@@ -26,7 +26,7 @@
         "react-dom": "19.3.1",
       },
       "devDependencies": {
-        "@lane/core": "workspace:*",
+        "@mellow/core": "workspace:*",
         "@playwright/test": "1.65.2",
         "@tauri-apps/cli": "2.13.0",
         "@types/react": "19.3.3",
@@ -36,8 +36,8 @@
       },
     },
     "packages/core": {
-      "name": "@lane/core",
-      "version": "0.1.0",
+      "name": "@mellow/core",
+      "version": "0.1.0-beta.3",
       "dependencies": {
         "drizzle-orm": "0.45.4",
       },
@@ -46,28 +46,28 @@
       },
     },
     "packages/mcp": {
-      "name": "@lane/mcp",
-      "version": "0.1.0",
+      "name": "@mellow/mcp",
+      "version": "0.1.0-beta.3",
       "bin": {
-        "lane-mcp": "./src/main.ts",
+        "mellow-mcp": "./src/main.ts",
       },
       "dependencies": {
-        "@lane/core": "workspace:*",
-        "@lane/prompts": "workspace:*",
-        "@lane/sync": "workspace:*",
+        "@mellow/core": "workspace:*",
+        "@mellow/prompts": "workspace:*",
+        "@mellow/sync": "workspace:*",
         "@modelcontextprotocol/sdk": "1.32.2",
         "zod": "4.6.7",
       },
     },
     "packages/prompts": {
-      "name": "@lane/prompts",
-      "version": "0.1.0",
+      "name": "@mellow/prompts",
+      "version": "0.1.0-beta.3",
     },
     "packages/sync": {
-      "name": "@lane/sync",
-      "version": "0.1.0",
+      "name": "@mellow/sync",
+      "version": "0.1.0-beta.3",
       "dependencies": {
-        "@lane/core": "workspace:*",
+        "@mellow/core": "workspace:*",
       },
     },
   },
@@ -136,15 +136,15 @@
 
     "@hono/node-server": ["@hono/node-server@2.1.11", "", { "peerDependencies": { "hono": "^4 || ^5.0.0-0" } }, "sha512-KzKz9vl4vvr1vgLHamj+g5uonbrj5NwAdO3yzOS6cd2HjALVeOgTgeZOyAzNxejbkfOOPIcvuf/Tg8l1pEFLog=="],
 
-    "@lane/core": ["@lane/core@workspace:packages/core"],
+    "@mellow/core": ["@mellow/core@workspace:packages/core"],
 
-    "@lane/desktop": ["@lane/desktop@workspace:apps/desktop"],
+    "@mellow/desktop": ["@mellow/desktop@workspace:apps/desktop"],
 
-    "@lane/mcp": ["@lane/mcp@workspace:packages/mcp"],
+    "@mellow/mcp": ["@mellow/mcp@workspace:packages/mcp"],
 
-    "@lane/prompts": ["@lane/prompts@workspace:packages/prompts"],
+    "@mellow/prompts": ["@mellow/prompts@workspace:packages/prompts"],
 
-    "@lane/sync": ["@lane/sync@workspace:packages/sync"],
+    "@mellow/sync": ["@mellow/sync@workspace:packages/sync"],
 
     "@modelcontextprotocol/sdk": ["@modelcontextprotocol/sdk@1.32.2", "", { "dependencies": { "@hono/node-server": "^1.19.9 || ^2.0.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "content-type": "^1.0.5", "cors": "^2.8.5", "cross-spawn": "^7.0.5", "eventsource": "^3.0.2", "eventsource-parser": "^3.0.0", "express": "^5.2.1", "express-rate-limit": "^8.2.1", "hono": "^4.11.4", "jose": "^6.1.3", "json-schema-typed": "^8.0.2", "pkce-challenge": "^5.0.0", "raw-body": "^3.0.0", "zod": "^3.25 || ^4.0", "zod-to-json-schema": "^3.25.1" }, "peerDependencies": { "@cfworker/json-schema": "^4.1.1" }, "optionalPeers": ["@cfworker/json-schema"] }, "sha512-SWsVtH/0vULSQStoZ6xxH2K09Li8fXYTMC64ZeogCdpZ3XSi1eCPOByV1OpuJxuI3OcmHhosDWYyii07tpPsLw=="],
 

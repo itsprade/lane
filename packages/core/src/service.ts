@@ -24,7 +24,7 @@ import {
   type SubtaskOwner,
   type TrustKey,
 } from "./enums.ts";
-import { assertEnum, assertKnownFields, LaneError, notFound } from "./errors.ts";
+import { assertEnum, assertKnownFields, MellowError, notFound } from "./errors.ts";
 import { UNPROJECTED_PREFIX } from "./name.ts";
 import {
   context,
@@ -84,7 +84,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sync_schedule: { on_wake: false, at: null },
   onboarded: false,
   scan_dirs: ["~/code", "~/Developer", "~/Projects"],
-  agent_home: "~/Lane",
+  agent_home: "~/Mellow",
   github_login: null,
   github_owners: [],
   github_team_reviews: false,
@@ -134,7 +134,7 @@ const TASK_PATCH_FIELDS = ["title", "goal", "done_when", "description", "lane", 
 
 export type ListFilter = { lane?: Lane | Lane[]; project?: string; priority?: Priority; has_pr?: boolean; updated_since?: string; include_done?: boolean };
 
-export class LaneService {
+export class MellowService {
   private depth = 0;
   private readonly clock: () => Date;
   private readonly onWrite: (() => void) | undefined;
@@ -188,9 +188,9 @@ export class LaneService {
   }
 
   setSetting<K extends keyof Settings>(key: K, value: Settings[K]): Settings {
-    if (!(key in DEFAULT_SETTINGS)) throw new LaneError(`Unknown setting "${key}". Allowed: ${Object.keys(DEFAULT_SETTINGS).join(", ")}`);
+    if (!(key in DEFAULT_SETTINGS)) throw new MellowError(`Unknown setting "${key}". Allowed: ${Object.keys(DEFAULT_SETTINGS).join(", ")}`);
     if (key === "github_owners") {
-      if (!Array.isArray(value) || value.some((v) => typeof v !== "string")) throw new LaneError("github_owners must be a list of GitHub owner names");
+      if (!Array.isArray(value) || value.some((v) => typeof v !== "string")) throw new MellowError("github_owners must be a list of GitHub owner names");
       value = [...new Set((value as string[]).map(cleanOwner).filter(Boolean))] as Settings[K];
     }
     if (key === "trust") {
@@ -229,12 +229,34 @@ export class LaneService {
     return this.db.select().from(projects).where(eq(projects.key, key.toUpperCase())).get();
   }
 
-  createProject(input: { key: string; name: string; repo_path?: string | null; github?: string | null; color?: string; default_priority?: Priority }): ProjectRow {
-    const key = input.key.trim().toUpperCase();
-    if (!/^[A-Z][A-Z0-9]{1,9}$/.test(key)) throw new LaneError(`Project key "${input.key}" must be 2–10 letters/digits, starting with a letter (e.g. APP).`);
-    if (key === UNPROJECTED_PREFIX) throw new LaneError(`"${UNPROJECTED_PREFIX}" is reserved for tasks without a project.`);
-    if (this.getProject(key)) throw new LaneError(`Project ${key} already exists`, "conflict");
-    if (input.github && !/^[^/\s]+\/[^/\s]+$/.test(input.github)) throw new LaneError(`github must be "owner/repo", got "${input.github}"`);
+  /** Finds a project by key or name (case-insensitive). With create, a new name becomes a project. */
+  resolveProject(ref: string | null | undefined, create = false): ProjectRow | undefined {
+    const r = ref?.trim();
+    if (!r) return undefined;
+    const found = this.getProject(r) ?? this.listProjects().find((p) => p.name.toLowerCase() === r.toLowerCase());
+    if (found || !create) return found;
+    return this.createProject({ name: r });
+  }
+
+  /** The stored form of a project reference: the key if it exists, otherwise the name as given. */
+  private projectRef(ref: string | null | undefined): string | null {
+    const r = ref?.trim();
+    if (!r) return null;
+    return this.resolveProject(r)?.key ?? r;
+  }
+
+  private freeKey(key: string | null | undefined): string | null {
+    const k = key?.trim().toUpperCase();
+    return k && /^[A-Z][A-Z0-9]{1,9}$/.test(k) && k !== UNPROJECTED_PREFIX && !this.getProject(k) ? k : null;
+  }
+
+  createProject(input: { key?: string | null; name: string; repo_path?: string | null; github?: string | null; color?: string; default_priority?: Priority }): ProjectRow {
+    if (!input.key?.trim() && !input.name?.trim()) throw new MellowError("A project needs a name");
+    const key = input.key?.trim() ? input.key.trim().toUpperCase() : suggestKey(input.name, new Set(this.listProjects().map((p) => p.key)));
+    if (!/^[A-Z][A-Z0-9]{1,9}$/.test(key)) throw new MellowError(`Project key "${input.key}" must be 2–10 letters/digits, starting with a letter (e.g. APP).`);
+    if (key === UNPROJECTED_PREFIX) throw new MellowError(`"${UNPROJECTED_PREFIX}" is reserved for tasks without a project.`);
+    if (this.getProject(key)) throw new MellowError(`Project ${key} already exists`, "conflict");
+    if (input.github && !/^[^/\s]+\/[^/\s]+$/.test(input.github)) throw new MellowError(`github must be "owner/repo", got "${input.github}"`);
     const count = this.db.select({ n: sql<number>`count(*)` }).from(projects).get()!.n;
     return this.tx(() =>
       this.db
@@ -256,7 +278,7 @@ export class LaneService {
     assertKnownFields(patch, ["name", "repo_path", "github", "color", "default_priority"]);
     const p = this.getProject(key);
     if (!p) throw notFound("Project", key);
-    if (patch.github && !/^[^/\s]+\/[^/\s]+$/.test(patch.github)) throw new LaneError(`GitHub repo must look like "owner/repo", got "${patch.github}"`);
+    if (patch.github && !/^[^/\s]+\/[^/\s]+$/.test(patch.github)) throw new MellowError(`GitHub repo must look like "owner/repo", got "${patch.github}"`);
     return this.tx(() => this.db.update(projects).set(patch).where(eq(projects.key, p.key)).returning().get());
   }
 
@@ -267,10 +289,14 @@ export class LaneService {
   ensureProject(input: { github?: string | null; repo_path?: string | null; name?: string | null; key?: string | null }): { project: ProjectRow; created: boolean } {
     const github = input.github?.trim().replace(/\.git$/, "") || null;
     const repoPath = input.repo_path?.trim().replace(/\/+$/, "") || null;
-    if (!github && !repoPath) throw new LaneError("add_project needs github (owner/repo) or repo_path");
-    if (github && !/^[^/\s]+\/[^/\s]+$/.test(github)) throw new LaneError(`github must be "owner/repo", got "${github}"`);
+    if (!github && !repoPath) {
+      if (!input.name?.trim()) throw new MellowError("add_project needs a name (or github / repo_path)");
+      const existing = this.resolveProject(input.name);
+      return existing ? { project: existing, created: false } : { project: this.createProject({ name: input.name, key: this.freeKey(input.key) }), created: true };
+    }
+    if (github && !/^[^/\s]+\/[^/\s]+$/.test(github)) throw new MellowError(`github must be "owner/repo", got "${github}"`);
     if (github && !githubOwnerAllowed(github, this.getSettings()))
-      throw new LaneError(`${github.split("/")[0]} isn't one of the user's GitHub accounts in Lane, so Lane ignores it. Don't add it; the user can allow it in Settings → Get updates.`);
+      throw new MellowError(`${github.split("/")[0]} isn't one of the user's GitHub accounts in Mellow, so Mellow ignores it. Don't add it; the user can allow it in Settings → Get updates.`);
     const all = this.listProjects();
     const match =
       (github && all.find((p) => p.github?.toLowerCase() === github.toLowerCase())) || (repoPath && all.find((p) => p.repo_path?.replace(/\/+$/, "") === repoPath)) || null;
@@ -298,7 +324,7 @@ export class LaneService {
   private nextId(projectKey: string | null): string {
     if (projectKey) {
       const p = this.getProject(projectKey);
-      if (!p) throw new LaneError(`Unknown project "${projectKey}". Known: ${this.listProjects().map((x) => x.key).join(", ") || "(none)"}`);
+      if (!p) throw new MellowError(`Unknown project "${projectKey}". Known: ${this.listProjects().map((x) => x.key).join(", ") || "(none)"}`);
       this.db.update(projects).set({ next_number: p.next_number + 1 }).where(eq(projects.key, p.key)).run();
       return `${p.key}-${p.next_number}`;
     }
@@ -469,10 +495,10 @@ export class LaneService {
 
   createTask(input: CreateTaskInput, actor: Actor = "me"): Task {
     const title = input.title?.trim();
-    if (!title) throw new LaneError("title is required");
+    if (!title) throw new MellowError("title is required");
     const lane = input.lane ? assertEnum("lane", input.lane, LANES) : "backlog";
-    const projectKey = input.project ? input.project.toUpperCase() : null;
-    const proj = projectKey ? this.getProject(projectKey) : undefined;
+    const proj = this.resolveProject(input.project, true);
+    const projectKey = proj?.key ?? null;
     const priority = input.priority ? assertEnum("priority", input.priority, PRIORITIES) : (proj?.default_priority ?? "none");
     for (const l of input.links ?? []) this.validateLink(l);
     const id = this.tx(() => {
@@ -534,7 +560,7 @@ export class LaneService {
       let v = raw;
       switch (k) {
         case "title":
-          if (typeof v !== "string" || !v.trim()) throw new LaneError("title cannot be empty");
+          if (typeof v !== "string" || !v.trim()) throw new MellowError("title cannot be empty");
           v = v.trim();
           break;
         case "lane":
@@ -544,17 +570,13 @@ export class LaneService {
           v = assertEnum("priority", v, PRIORITIES);
           break;
         case "project":
-          if (v) {
-            const p = this.getProject(String(v));
-            if (!p) throw new LaneError(`Unknown project "${v}". Known: ${this.listProjects().map((x) => x.key).join(", ") || "(none)"}`);
-            v = p.key;
-          } else v = null;
+          v = this.resolveProject(v ? String(v) : null, true)?.key ?? null;
           break;
         case "tags":
           v = normalizeTags(v);
           break;
         case "blocked_by":
-          if (!Array.isArray(v)) throw new LaneError("blocked_by must be a list");
+          if (!Array.isArray(v)) throw new MellowError("blocked_by must be a list");
           break;
         case "goal":
         case "done_when":
@@ -607,7 +629,7 @@ export class LaneService {
     const stale = this.db.select().from(tasks).where(and(eq(tasks.lane, "done_week"), sql`${tasks.lane_changed_at} < ${cutoff}`)).all();
     if (stale.length === 0) return [];
     this.tx(() => {
-      for (const t of stale) this.applyFields(t, { lane: "done" }, "lane");
+      for (const t of stale) this.applyFields(t, { lane: "done" }, "mellow");
     });
     return stale.map((t) => t.id);
   }
@@ -622,7 +644,7 @@ export class LaneService {
 
   addSubtask(taskId: string, input: { title: string; owner?: SubtaskOwner; parent_id?: number | null; after_id?: number | null }, actor: Actor = "me") {
     const t = this.row(taskId);
-    if (!input.title?.trim()) throw new LaneError("subtask title is required");
+    if (!input.title?.trim()) throw new MellowError("subtask title is required");
     const owner = input.owner ? assertEnum("owner", input.owner, SUBTASK_OWNERS) : "me";
     return this.tx(() => {
       const max = this.db.select({ m: sql<number>`coalesce(max(${subtasks.order}), -1)` }).from(subtasks).where(eq(subtasks.task_id, t.id)).get()!.m;
@@ -647,7 +669,7 @@ export class LaneService {
   updateSubtask(id: number, patch: Partial<{ title: string; done: boolean; owner: SubtaskOwner; notes: string | null; commit: string | null; blocks: string | null; parent_id: number | null; order: number }>) {
     assertKnownFields(patch, ["title", "done", "owner", "notes", "commit", "blocks", "parent_id", "order"]);
     if (patch.owner) assertEnum("owner", patch.owner, SUBTASK_OWNERS);
-    if (patch.title !== undefined && !patch.title.trim()) throw new LaneError("subtask title cannot be empty");
+    if (patch.title !== undefined && !patch.title.trim()) throw new MellowError("subtask title cannot be empty");
     return this.tx(() => {
       const row = this.db
         .update(subtasks)
@@ -689,7 +711,7 @@ export class LaneService {
   /** Agent merge: add / tick / rename. Never deletes. Matches by id, then by title. */
   setSubtasks(taskId: string, items: { id?: number; title: string; done?: boolean; owner?: SubtaskOwner; notes?: string | null; commit?: string | null }[], actor: Actor): Task {
     const t = this.row(taskId);
-    if (!Array.isArray(items)) throw new LaneError("subtasks must be a list");
+    if (!Array.isArray(items)) throw new MellowError("subtasks must be a list");
     this.tx(() => {
       const existing = this.db.select().from(subtasks).where(eq(subtasks.task_id, t.id)).all();
       let max = existing.reduce((m, s) => Math.max(m, s.order), -1);
@@ -698,7 +720,7 @@ export class LaneService {
         if (it.owner) assertEnum("owner", it.owner, SUBTASK_OWNERS);
         const title = it.title?.trim();
         const match = it.id != null ? existing.find((s) => s.id === it.id) : existing.find((s) => s.title.toLowerCase() === title?.toLowerCase());
-        if (it.id != null && !match) throw new LaneError(`Subtask ${it.id} is not on ${t.id}`, "not_found");
+        if (it.id != null && !match) throw new MellowError(`Subtask ${it.id} is not on ${t.id}`, "not_found");
         if (match) {
           const set: Record<string, unknown> = { updated_at: this.iso() };
           // Rename only when addressed by id; a title match means "same subtask".
@@ -709,7 +731,7 @@ export class LaneService {
           if (it.commit !== undefined) set.commit = it.commit;
           this.db.update(subtasks).set(set).where(eq(subtasks.id, match.id)).run();
         } else {
-          if (!title) throw new LaneError("new subtasks need a title");
+          if (!title) throw new MellowError("new subtasks need a title");
           this.db
             .insert(subtasks)
             .values({ task_id: t.id, title, done: it.done ?? false, owner: it.owner ?? "agent", notes: it.notes ?? null, commit: it.commit ?? null, order: ++max, created_by: actor })
@@ -726,8 +748,8 @@ export class LaneService {
   private validateLink(l: { kind: string; url: string; title: string; state?: string | null }) {
     assertEnum("link kind", l.kind, LINK_KINDS);
     if (l.state != null) assertEnum("link state", l.state, PR_STATES);
-    if (!/^https?:\/\/\S+$/i.test(l.url ?? "")) throw new LaneError(`Link url must be an http(s) URL, got ${JSON.stringify(l.url)}`);
-    if (l.kind === "pr" && !isPrUrl(l.url)) throw new LaneError(`A pr link must be a GitHub pull request URL (https://github.com/owner/repo/pull/N), got ${l.url}`);
+    if (!/^https?:\/\/\S+$/i.test(l.url ?? "")) throw new MellowError(`Link url must be an http(s) URL, got ${JSON.stringify(l.url)}`);
+    if (l.kind === "pr" && !isPrUrl(l.url)) throw new MellowError(`A pr link must be a GitHub pull request URL (https://github.com/owner/repo/pull/N), got ${l.url}`);
   }
 
   private upsertLink(taskId: string, l: { kind: LinkKind; url: string; title: string; state?: PrState | null }, actor: Actor, source: string | null) {
@@ -772,7 +794,7 @@ export class LaneService {
   addContext(taskId: string, input: { kind: ContextKind; body: string; source?: SourceRef | null; ask_agent?: boolean; subtask_id?: number | null }, actor: Actor = "me"): Task {
     const t = this.row(taskId);
     const kind = assertEnum("kind", input.kind, CONTEXT_KINDS);
-    if (!input.body?.trim()) throw new LaneError("body is required");
+    if (!input.body?.trim()) throw new MellowError("body is required");
     this.tx(() => {
       this.db
         .insert(context)
@@ -784,7 +806,7 @@ export class LaneService {
   }
 
   updateContext(id: number, body: string): void {
-    if (!body.trim()) throw new LaneError("body is required");
+    if (!body.trim()) throw new MellowError("body is required");
     this.tx(() => {
       this.db.update(context).set({ body: body.trim() }).where(eq(context.id, id)).run();
     });
@@ -804,9 +826,9 @@ export class LaneService {
 
   private buildNextAction(na: { owner: NextActionOwner; who?: string | null; what: string; bucket?: Bucket }, actor: Actor): NextAction {
     const owner = assertEnum("owner", na.owner, NEXT_ACTION_OWNERS);
-    if (!na.what?.trim()) throw new LaneError("next_action.what is required");
+    if (!na.what?.trim()) throw new MellowError("next_action.what is required");
     const bucket = na.bucket ? assertEnum("bucket", na.bucket, BUCKETS) : defaultBucket(owner);
-    if (owner === "person" && !na.who?.trim()) throw new LaneError(`owner "person" needs who (their name)`);
+    if (owner === "person" && !na.who?.trim()) throw new MellowError(`owner "person" needs who (their name)`);
     return { owner, who: na.who?.trim() || null, what: na.what.trim(), bucket, set_by: actor, at: this.iso() };
   }
 
@@ -858,9 +880,9 @@ export class LaneService {
   }
 
   private requireSource(source: SourceRef | null | undefined, reason: string | undefined) {
-    if (!reason?.trim()) throw new LaneError("reason is required: one line on why");
-    if (!source || (!source.url && !source.title)) throw new LaneError("source is required: a link (url) or a named source (title), e.g. {\"url\": \"https://github.com/o/r/pull/12\"}");
-    if (source.url && !/^https?:\/\/\S+$|^file:\/\/\S+$/i.test(source.url)) throw new LaneError(`source.url must be an http(s) or file URL, got ${source.url}`);
+    if (!reason?.trim()) throw new MellowError("reason is required: one line on why");
+    if (!source || (!source.url && !source.title)) throw new MellowError("source is required: a link (url) or a named source (title), e.g. {\"url\": \"https://github.com/o/r/pull/12\"}");
+    if (source.url && !/^https?:\/\/\S+$|^file:\/\/\S+$/i.test(source.url)) throw new MellowError(`source.url must be an http(s) or file URL, got ${source.url}`);
   }
 
   proposeTask(
@@ -883,7 +905,7 @@ export class LaneService {
   ): { proposal: Proposal; applied_task?: Task; duplicate_of?: string } {
     this.assertNotDismissed("new_task", null, input.title, input.links?.map((l) => l.url) ?? [], null);
     this.requireSource(input.source, input.reason);
-    if (!input.title?.trim()) throw new LaneError("title is required");
+    if (!input.title?.trim()) throw new MellowError("title is required");
     const priority = assertEnum("priority", input.priority, PRIORITIES);
     const confidence = assertEnum("confidence", input.confidence, CONFIDENCES);
     const lane = input.lane ? assertEnum("lane", input.lane, LANES) : "backlog";
@@ -891,15 +913,14 @@ export class LaneService {
     // Search before create: any link URL already on a task means it's a duplicate.
     for (const l of input.links ?? []) {
       const dup = this.db.select({ task_id: links.task_id }).from(links).where(eq(links.url, l.url)).get();
-      if (dup) throw new LaneError(`${l.url} is already linked to ${dup.task_id}. Use add_link / add_context on ${dup.task_id} instead of proposing a new task.`, "conflict");
+      if (dup) throw new MellowError(`${l.url} is already linked to ${dup.task_id}. Use add_link / add_context on ${dup.task_id} instead of proposing a new task.`, "conflict");
     }
     const dupOpen = this.db.select().from(proposals).where(and(eq(proposals.status, "open"), eq(proposals.kind, "new_task"))).all().find((p) => {
       const urls = new Set((p.new_task?.links ?? []).map((l) => l.url));
       return (input.links ?? []).some((l) => urls.has(l.url)) || p.new_task?.title.toLowerCase() === input.title.trim().toLowerCase();
     });
-    if (dupOpen) throw new LaneError(`An open proposal (#${dupOpen.id}) already covers this. Wait for the user to review it.`, "conflict");
-    const project = input.project ? input.project.toUpperCase() : null;
-    const projectKnown = project ? !!this.getProject(project) : false;
+    if (dupOpen) throw new MellowError(`An open proposal (#${dupOpen.id}) already covers this. Wait for the user to review it.`, "conflict");
+    const project = this.projectRef(input.project);
     const draft: NewTaskDraft = {
       title: input.title.trim(),
       project: project,
@@ -912,8 +933,8 @@ export class LaneService {
       links: input.links ?? [],
       subtasks: input.subtasks ?? [],
     };
-    const bucket: Bucket = !projectKnown || confidence === "low" ? "needs_input" : "approve";
-    const reason = project && !projectKnown ? `${input.reason.trim()} (project ${project} doesn't exist yet: pick one or add it in Settings)` : input.reason.trim();
+    const bucket: Bucket = confidence === "low" ? "needs_input" : "approve";
+    const reason = input.reason.trim();
     const auto = this.getSettings().trust.new_task === "auto" && bucket === "approve";
     const row = this.tx(() =>
       this.db
@@ -938,22 +959,19 @@ export class LaneService {
     const t = this.row(taskId);
     this.requireSource(input.source, input.reason);
     const confidence = assertEnum("confidence", input.confidence, CONFIDENCES);
-    if (!input.changes || typeof input.changes !== "object" || Object.keys(input.changes).length === 0) throw new LaneError(`changes must name at least one field. Allowed: ${CHANGEABLE_FIELDS.join(", ")}`);
+    if (!input.changes || typeof input.changes !== "object" || Object.keys(input.changes).length === 0) throw new MellowError(`changes must name at least one field. Allowed: ${CHANGEABLE_FIELDS.join(", ")}`);
     assertKnownFields(input.changes, CHANGEABLE_FIELDS);
     const changes: Record<string, FieldChange> = {};
     for (const [k, v] of Object.entries(input.changes) as [ChangeableField, unknown][]) {
       if (k === "lane") assertEnum("lane", v, LANES);
       if (k === "priority") assertEnum("priority", v, PRIORITIES);
-      if (k === "title" && (typeof v !== "string" || !v.trim())) throw new LaneError("title cannot be empty");
+      if (k === "title" && (typeof v !== "string" || !v.trim())) throw new MellowError("title cannot be empty");
       const from = (t as Record<string, unknown>)[k] ?? null;
-      const to = typeof v === "string" ? (k === "project" ? v.toUpperCase() : v.trim()) || null : (v ?? null);
+      const to = typeof v === "string" ? (k === "project" ? this.projectRef(v) : v.trim()) || null : (v ?? null);
       if (JSON.stringify(from) !== JSON.stringify(to)) changes[k] = { from, to };
     }
     if (Object.keys(changes).length === 0) return { proposal: null, applied: false, task: this.getTask(t.id) };
     this.assertNotDismissed("change", t.id, null, [], changes);
-    if (changes.project && changes.project.to && !this.getProject(String(changes.project.to))) {
-      throw new LaneError(`Unknown project "${changes.project.to}". Known: ${this.listProjects().map((x) => x.key).join(", ") || "(none)"}`);
-    }
     // A lane move backed by the task's own linked PR is a "safe" PR-event change.
     const prLinked = !!input.source.url && isPrUrl(input.source.url) && this.db.select().from(links).where(and(eq(links.task_id, t.id), eq(links.url, input.source.url))).get() !== undefined;
     const keys = Object.keys(changes);
@@ -999,7 +1017,7 @@ export class LaneService {
 
   askQuestion(taskId: string, input: { question: string; options?: string[] | null }, actor: Actor): Proposal {
     const t = this.row(taskId);
-    if (!input.question?.trim()) throw new LaneError("question is required");
+    if (!input.question?.trim()) throw new MellowError("question is required");
     const row = this.tx(() => {
       this.db.insert(context).values({ task_id: t.id, kind: "question", body: input.question.trim(), author: actor, at: this.iso() }).run();
       return this.db
@@ -1026,12 +1044,12 @@ export class LaneService {
   editProposal(id: number, patch: { new_task?: Partial<NewTaskDraft>; changes?: Record<string, unknown> }): Proposal {
     const p = this.db.select().from(proposals).where(eq(proposals.id, id)).get();
     if (!p) throw notFound("Proposal", id);
-    if (p.status !== "open") throw new LaneError(`Proposal #${id} is ${p.status}`, "conflict");
+    if (p.status !== "open") throw new MellowError(`Proposal #${id} is ${p.status}`, "conflict");
     this.tx(() => {
       if (patch.new_task && p.new_task) {
         const nt = { ...p.new_task, ...patch.new_task };
-        if (nt.project) nt.project = nt.project.toUpperCase();
-        const bucket: Bucket = nt.project && this.getProject(nt.project) ? (p.confidence === "low" ? "needs_input" : "approve") : "needs_input";
+        nt.project = this.projectRef(nt.project);
+        const bucket: Bucket = p.confidence === "low" ? "needs_input" : "approve";
         this.db.update(proposals).set({ new_task: nt, bucket }).where(eq(proposals.id, id)).run();
       }
       if (patch.changes && p.changes) {
@@ -1048,12 +1066,11 @@ export class LaneService {
     return this.tx(() => {
       const p = this.db.select().from(proposals).where(eq(proposals.id, id)).get();
       if (!p) throw notFound("Proposal", id);
-      if (p.status !== "open") throw new LaneError(`Proposal #${id} is already ${p.status}`, "conflict");
+      if (p.status !== "open") throw new MellowError(`Proposal #${id} is already ${p.status}`, "conflict");
       const inverse: UndoOp[] = [{ op: "reopen_proposal", id }];
       let resultTask: string | null = p.task_id;
       if (p.kind === "new_task") {
         const d = p.new_task!;
-        if (d.project && !this.getProject(d.project)) throw new LaneError(`Pick a project for "${d.title}" first: ${d.project} doesn't exist.`);
         const task = this.createTask({ ...d, next_action: undefined }, p.created_by);
         this.db.insert(context).values({ task_id: task.id, kind: "note", body: p.reason, source: p.source, author: p.created_by, at: this.iso() }).run();
         inverse.push({ op: "delete_task", id: task.id });
@@ -1065,7 +1082,7 @@ export class LaneService {
         if (Object.keys(old).length) inverse.push({ op: "set_task", id: t.id, fields: old });
         this.db.insert(context).values({ task_id: t.id, kind: "note", body: `${describeChanges(p.changes ?? {})}: ${p.reason}`, source: p.source, author: p.created_by, at: this.iso() }).run();
       } else {
-        throw new LaneError(`Proposal #${id} is a question: answer it instead`);
+        throw new MellowError(`Proposal #${id} is a question: answer it instead`);
       }
       this.db.update(proposals).set({ status: "applied", applied_at: this.iso(), result_task_id: resultTask }).where(eq(proposals.id, id)).run();
       return this.db.insert(undoLog).values({ proposal_id: id, inverse, created_at: this.iso() }).returning().get().id;
@@ -1099,14 +1116,14 @@ export class LaneService {
       if (kind === "new_task" && p.new_task) {
         const known = new Set((p.new_task.links ?? []).map((l) => l.url));
         if (urls.some((u) => known.has(u)) || (title && p.new_task.title.toLowerCase() === title.trim().toLowerCase())) {
-          throw new LaneError(`The user dismissed this before (proposal #${p.id}). Don't propose it again.`, "conflict");
+          throw new MellowError(`The user dismissed this before (proposal #${p.id}). Don't propose it again.`, "conflict");
         }
       }
       if (kind === "change" && p.changes && changes) {
         const a = Object.fromEntries(Object.entries(p.changes).map(([k, v]) => [k, v.to]));
         const b = Object.fromEntries(Object.entries(changes).map(([k, v]) => [k, v.to]));
         if (JSON.stringify(a, Object.keys(a).sort()) === JSON.stringify(b, Object.keys(b).sort())) {
-          throw new LaneError(`The user dismissed this change before (proposal #${p.id}). Don't propose it again.`, "conflict");
+          throw new MellowError(`The user dismissed this change before (proposal #${p.id}). Don't propose it again.`, "conflict");
         }
       }
     }
@@ -1134,7 +1151,7 @@ export class LaneService {
   answerQuestion(id: number, answer: string, actor: Actor = "me"): Task {
     const p = this.db.select().from(proposals).where(eq(proposals.id, id)).get();
     if (!p || p.kind !== "question") throw notFound("Question", id);
-    if (!answer.trim()) throw new LaneError("answer is required");
+    if (!answer.trim()) throw new MellowError("answer is required");
     this.tx(() => {
       this.db.update(proposals).set({ status: "applied", answer: answer.trim(), applied_at: this.iso() }).where(eq(proposals.id, id)).run();
       this.db.insert(context).values({ task_id: p.task_id!, kind: "decision", body: `Q: ${p.question}\nA: ${answer.trim()}`, author: actor, ask_agent: true, at: this.iso() }).run();
@@ -1150,7 +1167,7 @@ export class LaneService {
   reopenQuestion(id: number): Task {
     const p = this.db.select().from(proposals).where(eq(proposals.id, id)).get();
     if (!p || p.kind !== "question") throw notFound("Question", id);
-    if (p.status !== "applied") throw new LaneError(`Question #${id} isn't answered`, "conflict");
+    if (p.status !== "applied") throw new MellowError(`Question #${id} isn't answered`, "conflict");
     this.tx(() => {
       this.db.update(proposals).set({ status: "open", answer: null, applied_at: null }).where(eq(proposals.id, id)).run();
       const body = `Q: ${p.question}\nA: ${p.answer ?? ""}`;
@@ -1196,8 +1213,8 @@ export class LaneService {
         this.tx(() => {
           const u = this.db.select().from(undoLog).where(eq(undoLog.id, uid)).get();
           if (!u) throw notFound("Undo entry", uid);
-          if (u.undone_at) throw new LaneError("Already undone", "conflict");
-          if (now - new Date(u.created_at).getTime() > UNDO_WINDOW_MS) throw new LaneError("Undo window (30 s) has passed", "conflict");
+          if (u.undone_at) throw new MellowError("Already undone", "conflict");
+          if (now - new Date(u.created_at).getTime() > UNDO_WINDOW_MS) throw new MellowError("Undo window (30 s) has passed", "conflict");
           for (const op of [...u.inverse].reverse()) {
             if (op.op === "set_task") {
               if ("lane" in op.fields) this.db.insert(taskEvents).values({ task_id: op.id, kind: "lane", value: op.fields.lane as string, at: this.iso() }).run();
@@ -1241,7 +1258,7 @@ export class LaneService {
 
   // ───────────────────────────── sessions ─────────────────────────────
 
-  /** Called by Lane when the user hands off: creates an unconfirmed session row. */
+  /** Called by Mellow when the user hands off: creates an unconfirmed session row. */
   handoffSession(
     taskId: string,
     agent: string,
@@ -1282,7 +1299,7 @@ export class LaneService {
       if (pending) {
         this.db
           .update(sessions)
-          // Keep the session id Lane started the agent with unless the agent reports its own.
+          // Keep the session id Mellow started the agent with unless the agent reports its own.
           .set({ ...values, session_ref: input.session_ref ?? pending.session_ref, subtask_id: input.subtask_id ?? pending.subtask_id })
           .where(eq(sessions.id, pending.id))
           .run();
@@ -1323,8 +1340,8 @@ export class LaneService {
     input: { agent: string; summary: string; left_off: string; next_action?: { owner: NextActionOwner; who?: string | null; what: string; bucket?: Bucket } | null },
   ): Task {
     const t = this.row(taskId);
-    if (!input.summary?.trim()) throw new LaneError("summary is required");
-    if (!input.left_off?.trim()) throw new LaneError("left_off is required: last commit, what's half done, the very next step");
+    if (!input.summary?.trim()) throw new MellowError("summary is required");
+    if (!input.left_off?.trim()) throw new MellowError("left_off is required: last commit, what's half done, the very next step");
     this.tx(() => {
       const open = this.db.select().from(sessions).where(and(eq(sessions.task_id, t.id), isNull(sessions.ended_at))).orderBy(desc(sessions.last_call_at)).all();
       const mine = open.find((s) => s.agent === input.agent) ?? open[0];
@@ -1342,7 +1359,7 @@ export class LaneService {
   /**
    * After the user answers a question: the agent session that asked it (same task and agent, started
    * before the question and still running when it was asked) and the message that carries it on.
-   * Null when Lane can't reopen that conversation (no session, or its id or folder is unknown).
+   * Null when Mellow can't reopen that conversation (no session, or its id or folder is unknown).
    */
   questionContinuation(questionId: number): { session: SessionRow; prompt: string } | null {
     const p = this.db.select().from(proposals).where(eq(proposals.id, questionId)).get();
@@ -1357,14 +1374,14 @@ export class LaneService {
       .find((s) => !s.ended_at || s.ended_at >= new Date(new Date(p.created_at).getTime() - 2 * 60_000).toISOString());
     if (!session?.session_ref || !session.cwd) return null;
     const prompt = [
-      `You asked in Lane, on ${p.task_id}: "${p.question}"`,
+      `You asked in Mellow, on ${p.task_id}: "${p.question}"`,
       `The user answered: "${p.answer}"`,
-      `Carry on with ${p.task_id} from where you stopped. Use Lane's tools as before: start_session now, ask_question if you need another decision, end_session when you stop.`,
+      `Carry on with ${p.task_id} from where you stopped. Use Mellow's tools as before: start_session now, ask_question if you need another decision, end_session when you stop.`,
     ].join("\n\n");
     return { session, prompt };
   }
 
-  /** The last finished session this agent had on the task (or subtask) that Lane can reopen. */
+  /** The last finished session this agent had on the task (or subtask) that Mellow can reopen. */
   lastResumableSession(taskId: string, agent: string, subtaskId: number | null): SessionRow | null {
     const t = this.row(taskId);
     return (
@@ -1378,7 +1395,7 @@ export class LaneService {
     );
   }
 
-  /** A session Lane just reopened: running again, waiting for the agent's start_session to confirm it. */
+  /** A session Mellow just reopened: running again, waiting for the agent's start_session to confirm it. */
   resumeSession(id: number): void {
     this.tx(() => {
       this.db.update(sessions).set({ ended_at: null, confirmed: false, last_call_at: this.iso() }).where(eq(sessions.id, id)).run();
@@ -1462,7 +1479,7 @@ export class LaneService {
   /** Plans tasks for a week (default this one), or takes them off the plan with null. Returns the old weeks, for undo. */
   planTasks(ids: string[], week: string | null | undefined = undefined): Record<string, string | null> {
     const target = week === undefined ? this.weekKey() : week;
-    if (target !== null && !/^\d{4}-\d{2}-\d{2}$/.test(target)) throw new LaneError(`week must be YYYY-MM-DD, got "${target}"`);
+    if (target !== null && !/^\d{4}-\d{2}-\d{2}$/.test(target)) throw new MellowError(`week must be YYYY-MM-DD, got "${target}"`);
     const before: Record<string, string | null> = {};
     this.tx(() => {
       for (const raw of ids) {

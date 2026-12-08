@@ -1,5 +1,5 @@
 // Hand-off sheet (Flow-11): agent, start-from subtask, prompt preview, repo path, Copy prompt / Open in {agent}.
-import type { AgentName, HandoffResult } from "@lane/core/types";
+import type { AgentName, HandoffResult } from "@mellow/core/types";
 import { useQuery } from "@tanstack/react-query";
 import { Copy, FolderGit2, SquareTerminal } from "lucide-react";
 import { useEffect, useState } from "react";

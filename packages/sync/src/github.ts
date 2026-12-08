@@ -1,5 +1,5 @@
 // GitHub through the user's own `gh` CLI: fetching + pure mapping rules.
-import { parsePrUrl, startOfWeek, type Lane, type PrState } from "@lane/core";
+import { parsePrUrl, startOfWeek, type Lane, type PrState } from "@mellow/core";
 import type { Runner } from "./run.ts";
 
 export type GhReviewRequest = { __typename?: string; login?: string; name?: string; slug?: string };

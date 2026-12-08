@@ -1,15 +1,15 @@
 import { beforeEach, expect, test } from "bun:test";
-import { LaneService, openDb } from "@lane/core";
+import { MellowService, openDb } from "@mellow/core";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createServer } from "./server.ts";
 
-let lane: LaneService;
+let lane: MellowService;
 let client: Client;
 const PR = "https://github.com/acme/mac/pull/7";
 
 beforeEach(async () => {
-  lane = new LaneService(openDb(":memory:"));
+  lane = new MellowService(openDb(":memory:"));
   lane.createProject({ key: "MAC", name: "mac-app", github: "acme/mac" });
   const server = createServer(lane);
   const [a, b] = InMemoryTransport.createLinkedPair();
@@ -88,9 +88,9 @@ test("get_guide, prompts and resources", async () => {
   const { prompts } = await client.listPrompts();
   expect(prompts.map((p) => p.name)).toContain("morning_sync");
   const p = await client.getPrompt({ name: "work_on_task", arguments: { id: "mac-1" } });
-  expect((p.messages[0]!.content as { text: string }).text).toStartWith("Work on MAC-1 from Lane.");
+  expect((p.messages[0]!.content as { text: string }).text).toStartWith("Work on MAC-1 from Mellow.");
   lane.createTask({ title: "Res", project: "MAC" });
-  const r = await client.readResource({ uri: "lane://task/MAC-1" });
+  const r = await client.readResource({ uri: "mellow://task/MAC-1" });
   expect((r.contents[0] as { text: string }).text).toStartWith("# MAC-1 · Res");
 });
 

@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { openDb } from "./db.ts";
-import { LaneService } from "./service.ts";
+import { MellowService } from "./service.ts";
 
 let clock = new Date("2026-12-08T09:00:00Z");
-let lane: LaneService;
+let lane: MellowService;
 const src = { url: "https://github.com/acme/app/pull/42" };
 
 beforeEach(() => {
   clock = new Date("2026-12-08T09:00:00Z");
-  lane = new LaneService(openDb(":memory:"), { now: () => clock });
+  lane = new MellowService(openDb(":memory:"), { now: () => clock });
   lane.createProject({ key: "app", name: "Mac app", github: "acme/app", repo_path: "/tmp/app" });
 });
 
@@ -20,14 +20,19 @@ describe("ids", () => {
     expect(lane.createTask({ title: "Two", project: "app" }).id).toBe("APP-2");
     expect(lane.createTask({ title: "Loose" }).id).toBe("TASK-1");
   });
-  test("unknown project lists known ones", () => {
-    expect(() => lane.createTask({ title: "x", project: "NOPE" })).toThrow(/Unknown project "NOPE". Known: APP/);
+  test("a project is just a name: unknown names are created, names and keys both match", () => {
+    const t = lane.createTask({ title: "x", project: "Design review" });
+    expect(t.project).toBe("DESI");
+    expect(lane.getProject("DESI")?.name).toBe("Design review");
+    expect(lane.createTask({ title: "y", project: "design REVIEW" }).project).toBe("DESI");
+    expect(lane.createTask({ title: "z", project: "app" }).project).toBe("APP");
+    expect(lane.updateTask(t.id, { project: "Hiring" }).project).toBe("HIRI");
   });
 });
 
 describe("ensureProject", () => {
   test("creates once per repo, matches by github or path, fills missing fields", () => {
-    const lane = new LaneService(openDb(":memory:"));
+    const lane = new MellowService(openDb(":memory:"));
     const a = lane.ensureProject({ github: "acme/mac-app" });
     expect(a).toMatchObject({ created: true, project: { key: "MACA", name: "Mac app", github: "acme/mac-app", repo_path: null } });
     const b = lane.ensureProject({ github: "ACME/Mac-App.git", repo_path: "/code/mac-app/" });
@@ -35,6 +40,8 @@ describe("ensureProject", () => {
     expect(b.project.repo_path).toBe("/code/mac-app");
     expect(lane.ensureProject({ repo_path: "/code/mac-app" }).project.key).toBe("MACA");
     expect(lane.ensureProject({ repo_path: "/code/task", key: "TASK" }).project.key).not.toBe("TASK");
+    expect(lane.ensureProject({ name: "Hiring" })).toMatchObject({ created: true, project: { name: "Hiring", repo_path: null, github: null } });
+    expect(lane.ensureProject({ name: "hiring" }).created).toBe(false);
     expect(() => lane.ensureProject({})).toThrow(/github/);
     expect(() => lane.updateProject("MACA", { github: "itsprade" })).toThrow(/owner\/repo/);
   });
@@ -118,12 +125,26 @@ describe("proposals", () => {
     expect(r2.applied).toBe(false);
   });
 
-  test("low confidence and unknown project go to needs_input", () => {
-    const a = lane.proposeTask({ title: "X", project: "WEB", priority: "low", reason: "r", source: src, confidence: "high" }, "codex");
-    expect(a.proposal.bucket).toBe("needs_input");
-    expect(() => lane.applyProposal(a.proposal.id)).toThrow(/Pick a project/);
-    lane.editProposal(a.proposal.id, { new_task: { project: "APP" } });
-    expect(lane.getProposal(a.proposal.id).bucket).toBe("approve");
+  test("an unknown project never blocks: it's created when the task is approved", () => {
+    const a = lane.proposeTask({ title: "X", project: "Website", priority: "low", reason: "r", source: src, confidence: "high" }, "codex");
+    expect(a.proposal.bucket).toBe("approve");
+    expect(a.proposal.reason).toBe("r");
+    expect(a.proposal.new_task?.project).toBe("Website");
+    expect(lane.getProject("WEBS")).toBeUndefined();
+    lane.applyProposal(a.proposal.id);
+    expect(lane.getProject("WEBS")?.name).toBe("Website");
+    const b = lane.proposeTask({ title: "Y", project: "app", priority: "low", reason: "r", source: src, confidence: "high" }, "codex");
+    expect(b.proposal.new_task?.project).toBe("APP");
+  });
+
+  test("no project is fine; only low confidence needs input", () => {
+    const a = lane.proposeTask({ title: "No project", priority: "low", reason: "r", source: src, confidence: "high" }, "codex");
+    expect(a.proposal.bucket).toBe("approve");
+    lane.applyProposal(a.proposal.id);
+    const low = lane.proposeTask({ title: "Maybe", priority: "low", reason: "r", source: src, confidence: "low" }, "codex");
+    expect(low.proposal.bucket).toBe("needs_input");
+    lane.editProposal(low.proposal.id, { new_task: { project: "Ops" } });
+    expect(lane.getProposal(low.proposal.id).new_task?.project).toBe("Ops");
   });
 
   test("question → needs_input; answering writes a decision", () => {
@@ -220,7 +241,7 @@ describe("core follow-ups", () => {
 
 describe("taking back an answer", () => {
   test("reopenQuestion opens the question again and removes its decision note; restoreProposals undoes Dismiss", () => {
-    const lane = new LaneService(openDb(":memory:"));
+    const lane = new MellowService(openDb(":memory:"));
     const t = lane.createTask({ title: "Fix sheet" });
     const q = lane.askQuestion(t.id, { question: "Which screen?", options: ["History", "Events"] }, "claude-code");
     lane.answerQuestion(q.id, "History");
@@ -241,8 +262,8 @@ describe("taking back an answer", () => {
 });
 
 describe("agent sessions", () => {
-  test("the id Lane started with survives the agent's start_session; listSessions shows titles", () => {
-    const lane = new LaneService(openDb(":memory:"));
+  test("the id Mellow started with survives the agent's start_session; listSessions shows titles", () => {
+    const lane = new MellowService(openDb(":memory:"));
     const t = lane.createTask({ title: "Fix sheet" });
     const id = lane.handoffSession(t.id, "claude-code", null, { session_ref: "abc", cwd: "/r", kind: "enrich" });
     lane.startSession(t.id, { agent: "claude-code" });
@@ -253,7 +274,7 @@ describe("agent sessions", () => {
   });
 
   test("an answer finds the session that asked, so that conversation can carry on", () => {
-    const lane = new LaneService(openDb(":memory:"));
+    const lane = new MellowService(openDb(":memory:"));
     const t = lane.createTask({ title: "Ship build" });
     const sid = lane.handoffSession(t.id, "claude-code", null, { session_ref: "abc", cwd: "/r" });
     lane.startSession(t.id, { agent: "claude-code" });
@@ -273,7 +294,7 @@ describe("agent sessions", () => {
   });
 
   test("a question from no known session (e.g. Get updates) has nothing to continue", () => {
-    const lane = new LaneService(openDb(":memory:"));
+    const lane = new MellowService(openDb(":memory:"));
     const t = lane.createTask({ title: "Ship build" });
     const q = lane.askQuestion(t.id, { question: "Which branch?" }, "claude-code");
     lane.answerQuestion(q.id, "main");
@@ -281,7 +302,7 @@ describe("agent sessions", () => {
   });
 
   test("a new hand-off picks up the agent's last finished session on that task", () => {
-    const lane = new LaneService(openDb(":memory:"));
+    const lane = new MellowService(openDb(":memory:"));
     const t = lane.createTask({ title: "Ship build" });
     expect(lane.lastResumableSession(t.id, "claude-code", null)).toBeNull();
     const sid = lane.handoffSession(t.id, "claude-code", null, { session_ref: "abc", cwd: "/r" });
@@ -295,7 +316,7 @@ describe("agent sessions", () => {
 describe("this week", () => {
   test("plan, carry over unfinished work, count it, and undo", () => {
     let clock = new Date(2026, 11, 8, 10); // Tue 8 Dec 2026
-    const lane = new LaneService(openDb(":memory:"), { now: () => clock });
+    const lane = new MellowService(openDb(":memory:"), { now: () => clock });
     const a = lane.createTask({ title: "Ship build" });
     const b = lane.createTask({ title: "Fix sheet" });
     const c = lane.createTask({ title: "Write notes" });
@@ -317,5 +338,27 @@ describe("this week", () => {
     lane.planTasks([a.id], null);
     expect(lane.plannedIds()).toEqual([]);
     expect(() => lane.planTasks([a.id], "next week")).toThrow();
+  });
+});
+
+describe("rename to Mellow", () => {
+  test("first start copies the Lane database (WAL included) and leaves the old one as a backup", async () => {
+    const { mkdtempSync, existsSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { adoptLegacyDb } = await import("./db.ts");
+    const dir = mkdtempSync(join(tmpdir(), "mellow-adopt-"));
+    const legacy = join(dir, "Lane", "lane.db");
+    const fresh = join(dir, "Mellow", "mellow.db");
+    const old = new MellowService(openDb(legacy));
+    old.createProject({ key: "APP", name: "App" });
+    old.createTask({ title: "Carried over", project: "APP" });
+    // Still open, so the task may only be in the WAL: the copy must include it.
+    expect(adoptLegacyDb(fresh, legacy)).toBe(true);
+    const copy = new MellowService(openDb(fresh));
+    expect(copy.listTasks({}).map((t) => t.title)).toEqual(["Carried over"]);
+    expect(existsSync(legacy)).toBe(true);
+    // Never overwrites an existing Mellow database.
+    expect(adoptLegacyDb(fresh, legacy)).toBe(false);
   });
 });

@@ -27,7 +27,7 @@ edit("apps/desktop/package.json", json);
 for (const p of ["core", "mcp", "prompts", "sync"]) edit(`packages/${p}/package.json`, json);
 edit("apps/desktop/src-tauri/Cargo.toml", (s) => s.replace(/^version = "[^"]+"/m, `version = "${v}"`));
 edit("apps/desktop/src-tauri/Cargo.lock", (s) =>
-  s.replace(/(name = "lane-desktop"\nversion = ")[^"]+(")/, `$1${v}$2`),
+  s.replace(/(name = "mellow-desktop"\nversion = ")[^"]+(")/, `$1${v}$2`),
 );
 console.log(
   `\nNext (main is protected, so this goes through a PR):\n` +

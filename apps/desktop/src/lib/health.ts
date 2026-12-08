@@ -1,4 +1,4 @@
-// One plain-language status for the sidebar dot: is Lane working, and is an agent hooked up?
+// One plain-language status for the sidebar dot: is Mellow working, and is an agent hooked up?
 import { useEffect, useState } from "react";
 import { onEvent } from "./engine";
 import { agentLabel } from "./format";
@@ -23,15 +23,15 @@ export function useHealth(): Health {
     };
   }, []);
 
-  if (restarting) return { tone: "down", message: "Lane can't reach its background service. Restarting…" };
-  if (counts.isError && !counts.data) return { tone: "down", message: "Lane isn't responding. Try reopening the app." };
+  if (restarting) return { tone: "down", message: "Mellow can't reach its background service. Restarting…" };
+  if (counts.isError && !counts.data) return { tone: "down", message: "Mellow isn't responding. Try reopening the app." };
 
   const active = [...new Set(clients.map((c) => agentLabel(c.client)))];
   const installed = env ? (Object.entries(env.mcp_installed) as [string, boolean][]).filter(([, on]) => on).map(([a]) => agentLabel(a)) : [];
 
-  if (sync && !sync.running && sync.error) return { tone: "warn", message: "Lane is running · The last update didn't finish" };
-  if (active.length) return { tone: "ok", message: `Lane is running · ${active.join(" and ")} connected` };
-  if (installed.length) return { tone: "ok", message: `Lane is running · ${installed.join(" and ")} ready` };
-  if (env) return { tone: "warn", message: "Lane is running · No agent connected yet" };
-  return { tone: "ok", message: "Lane is running" };
+  if (sync && !sync.running && sync.error) return { tone: "warn", message: "Mellow is running · The last update didn't finish" };
+  if (active.length) return { tone: "ok", message: `Mellow is running · ${active.join(" and ")} connected` };
+  if (installed.length) return { tone: "ok", message: `Mellow is running · ${installed.join(" and ")} ready` };
+  if (env) return { tone: "warn", message: "Mellow is running · No agent connected yet" };
+  return { tone: "ok", message: "Mellow is running" };
 }

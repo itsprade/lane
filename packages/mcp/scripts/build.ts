@@ -1,5 +1,5 @@
-// Compiles lane-mcp into a single executable and places it where Tauri
-// expects its sidecar: apps/desktop/src-tauri/binaries/lane-mcp-<target-triple>.
+// Compiles mellow-mcp into a single executable and places it where Tauri
+// expects its sidecar: apps/desktop/src-tauri/binaries/mellow-mcp-<target-triple>.
 //   bun scripts/build.ts                  this Mac's architecture
 //   bun scripts/build.ts darwin-universal Apple silicon + Intel in one file (for release builds)
 import { $ } from "bun";
@@ -14,10 +14,10 @@ const triples: Record<string, { triple: string; bunTarget: string }> = {
 const outDir = join(root, "apps", "desktop", "src-tauri", "binaries");
 mkdirSync(outDir, { recursive: true });
 
-// Agents launch lane-mcp inside the user's repos: never auto-load a repo's .env / bunfig.
+// Agents launch mellow-mcp inside the user's repos: never auto-load a repo's .env / bunfig.
 async function compile(target: string): Promise<string> {
   const t = triples[target]!;
-  const outfile = join(outDir, `lane-mcp-${t.triple}`);
+  const outfile = join(outDir, `mellow-mcp-${t.triple}`);
   await $`bun build ${join(root, "packages/mcp/src/main.ts")} --compile --minify --sourcemap=none --target=${t.bunTarget} --no-compile-autoload-dotenv --no-compile-autoload-bunfig --outfile ${outfile}`;
   chmodSync(outfile, 0o755);
   return outfile;
@@ -25,9 +25,9 @@ async function compile(target: string): Promise<string> {
 
 const want = process.argv[2] ?? `${process.platform}-${process.arch}`;
 if (want === "darwin-universal") {
-  // Tauri's universal-apple-darwin build looks for lane-mcp-universal-apple-darwin.
+  // Tauri's universal-apple-darwin build looks for mellow-mcp-universal-apple-darwin.
   const parts = [await compile("darwin-arm64"), await compile("darwin-x64")];
-  const outfile = join(outDir, "lane-mcp-universal-apple-darwin");
+  const outfile = join(outDir, "mellow-mcp-universal-apple-darwin");
   await $`lipo -create ${parts} -output ${outfile}`;
   chmodSync(outfile, 0o755);
   console.log(`built ${outfile}`);

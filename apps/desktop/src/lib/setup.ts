@@ -7,7 +7,8 @@ export function useSetupProgress(): { steps: SetupStep[]; done: number; total: n
   const env = useEnv();
   const settings = useSettings();
   const clients = useRecentClients().data ?? [];
-  const agentConnected = !!env.data && (env.data.mcp_installed["claude-code"] || env.data.mcp_installed.codex || clients.some((c) => c.client === "claude-code" || c.client === "codex"));
+  const ready = (a: "claude-code" | "codex") => !!env.data && (env.data.mcp_installed[a] || clients.some((c) => c.client === a)) && env.data.signed_in?.[a] !== false;
+  const agentConnected = ready("claude-code") || ready("codex");
   const steps: SetupStep[] = [
     { key: "agent", label: "Connect an agent", done: agentConnected },
     { key: "github", label: "Sign in to GitHub", done: !!env.data?.gh_user },

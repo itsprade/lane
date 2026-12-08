@@ -1,4 +1,4 @@
-import type { Proposal, TaskSummary } from "@lane/core/types";
+import type { Proposal, TaskSummary } from "@mellow/core/types";
 import { GitPullRequest, ListChecks } from "lucide-react";
 import { memo } from "react";
 import { agentLabel, fieldLabel, fmtValue, PR_STATE_LABELS, prStateVar } from "../lib/format";

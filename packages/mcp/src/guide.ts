@@ -1,6 +1,6 @@
-import { APP_NAME, BUCKETS, CONTEXT_KINDS, LANES, LINK_KINDS, PR_STATES, PRIORITIES, type LaneService, type Task } from "@lane/core";
+import { APP_NAME, BUCKETS, CONTEXT_KINDS, LANES, LINK_KINDS, PR_STATES, PRIORITIES, type MellowService, type Task } from "@mellow/core";
 
-export function guideMarkdown(lane: LaneService): string {
+export function guideMarkdown(lane: MellowService): string {
   const s = lane.getSettings();
   const projects = lane.listProjects();
   const trustRow = (label: string, v: string) => `| ${label} | ${v === "auto" ? "Auto (applied directly)" : "Propose (user approves)"} |`;
@@ -18,7 +18,7 @@ One piece of work = one task, however many places mention it. Before \`propose_t
 ## Projects
 ${projects.length ? projects.map((p) => `- \`${p.key}\` ${p.name}${p.github ? ` · github \`${p.github}\`` : ""}${p.repo_path ? ` · repo \`${p.repo_path}\`` : ""}`).join("\n") : "- (none yet)"}
 
-A task's project is the repo it changes; otherwise the project named by the source; otherwise leave it empty (the proposal lands in Needs input). If the repo has no project yet, call \`add_project\` with its github and/or repo_path and use the key it returns. Don't ask the user to add projects.
+A project is just a name that groups tasks, like a tag. Reuse an existing project (by key or name) when the work fits one; otherwise pass a short new name (e.g. "Billing") and it is created when the user approves; or leave it empty. Never ask the user to create projects. For a repo you code in, \`add_project\` with its github and/or repo_path also remembers where the code is.
 
 ## Enums
 - lane: ${LANES.map((x) => `\`${x}\``).join(" ")}
@@ -37,7 +37,7 @@ A task's project is the repo it changes; otherwise the project named by the sour
 
 ## Lanes
 \`backlog\` → \`in_progress\` (the user keeps ≤ 3 here) → \`waiting\` (on review or a person: set \`waiting_on\`) → \`done_week\` (merged/finished this week) → \`done\` (archived automatically each Monday).
-This week: the user plans what they mean to do this week in Lane. \`get_week_plan\` lists it (unfinished tasks from earlier weeks come back with \`carried: true\`). Prefer planned tasks when choosing what to work on or what to raise, and don't plan or unplan tasks yourself.
+This week: the user plans what they mean to do this week in Mellow. \`get_week_plan\` lists it (unfinished tasks from earlier weeks come back with \`carried: true\`). Prefer planned tasks when choosing what to work on or what to raise, and don't plan or unplan tasks yourself.
 PR events: review requested → \`waiting\` (waiting_on = reviewer) · changes requested → \`in_progress\` · merged → \`done_week\`.
 
 ## Links
@@ -62,7 +62,7 @@ ${trustRow("Priority, project, waiting on", s.trust.priority_project_waiting)}
 | Delete / archive | Not available to agents |
 ${s.agent_direct_writes ? "\nDirect tools `create_task`, `update_task` and `move_task` are enabled: use them only when the user asked you to make the change.\n" : ""}
 ## Sessions
-When you start working on a task, call \`start_session\` (it shows "agent working" in Lane). Any call naming the task keeps it alive. When you stop, call \`end_session\` with a summary, where you left off and the next action. If you need a decision, \`ask_question\` and stop.
+When you start working on a task, call \`start_session\` (it shows "agent working" in Mellow). Any call naming the task keeps it alive. When you stop, call \`end_session\` with a summary, where you left off and the next action. If you need a decision, \`ask_question\` and stop.
 `;
 }
 

@@ -2,13 +2,13 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LaneService, openDb } from "@lane/core";
+import { MellowService, openDb } from "@mellow/core";
 import { fastPass } from "./fastpass.ts";
 import type { GhPr, GhSearchPr } from "./github.ts";
 import type { RunResult, Runner } from "./run.ts";
 
 const NOW = new Date("2026-12-08T09:00:00Z");
-let lane: LaneService;
+let lane: MellowService;
 let repoDir: string;
 
 type Route = [RegExp, RunResult | string | object];
@@ -61,8 +61,8 @@ function gitRoutes(lines: string[]): Route[] {
 const AUTH: Route = [/^auth status/, ""];
 
 beforeEach(() => {
-  lane = new LaneService(openDb(":memory:"), { now: () => NOW });
-  repoDir = mkdtempSync(join(tmpdir(), "lane-sync-"));
+  lane = new MellowService(openDb(":memory:"), { now: () => NOW });
+  repoDir = mkdtempSync(join(tmpdir(), "mellow-sync-"));
   lane.createProject({ key: "app", name: "Mac app", github: "acme/app", repo_path: repoDir, default_priority: "medium" });
 });
 
@@ -193,7 +193,7 @@ describe("new work becomes leads for the agent, never tasks", () => {
 
 describe("project discovery", () => {
   test("my open PR in an untracked repo → project (with local checkout path) + task proposal", async () => {
-    const parent = mkdtempSync(join(tmpdir(), "lane-scan-"));
+    const parent = mkdtempSync(join(tmpdir(), "mellow-scan-"));
     const checkout = join(parent, "widget");
     mkdirSync(join(checkout, ".git"), { recursive: true });
     const mine: GhSearchPr[] = [{ number: 4, title: "Add widget", url: "https://github.com/acme/widget/pull/4", createdAt: "2026-12-07T09:00:00Z", repository: { nameWithOwner: "acme/widget" }, author: { login: "me" } }];
@@ -217,7 +217,7 @@ describe("project discovery", () => {
   });
 
   test("local repo with my recent commits → project; idle repo → none", async () => {
-    const parent = mkdtempSync(join(tmpdir(), "lane-scan-"));
+    const parent = mkdtempSync(join(tmpdir(), "mellow-scan-"));
     for (const n of ["busy-app", "old-thing"]) mkdirSync(join(parent, n, ".git"), { recursive: true });
     const run = fakeRunner([
       [/remote get-url origin/, { code: 2, stdout: "", stderr: "no remote" }],
@@ -238,7 +238,7 @@ describe("only your GitHub accounts", () => {
 
   test("PRs, review requests and local repos from other owners are ignored; allowed orgs come in", async () => {
     lane.setSetting("github_owners", ["Friends-Org"]);
-    const parent = mkdtempSync(join(tmpdir(), "lane-scan-"));
+    const parent = mkdtempSync(join(tmpdir(), "mellow-scan-"));
     for (const n of ["side", "work-app"]) mkdirSync(join(parent, n, ".git"), { recursive: true });
     const run = fakeRunner([
       AUTH,

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agentArgv, codexHasLane, formatAgentLine, handoffScript, mcpCommands, terminalCommand } from "./agent.ts";
+import { agentArgv, codexHasMellow, formatAgentLine, handoffScript, mcpCommands, terminalCommand } from "./agent.ts";
 import { branchTitle, githubFromRemote, parseBranches, taskIdsInBranch } from "./git.ts";
 import { ciSummary, decideLane, prState, type GhPr } from "./github.ts";
 import { findRepos, suggestKey } from "./repos.ts";
@@ -68,7 +68,7 @@ describe("repos", () => {
     expect(suggestKey("123", new Set())).toMatch(/^[A-Z]{2,6}$/);
   });
   test("findRepos looks two levels deep and stops at repos", () => {
-    const root = mkdtempSync(join(tmpdir(), "lane-scan-"));
+    const root = mkdtempSync(join(tmpdir(), "mellow-scan-"));
     for (const p of ["a/.git", "group/b/.git", "group/b/nested/.git", "deep/x/y/.git", "node_modules/z/.git"]) mkdirSync(join(root, p), { recursive: true });
     expect(findRepos(root).map((p) => p.slice(root.length + 1))).toEqual(["a", "group/b"]);
     expect(findRepos(join(root, "missing"))).toEqual([]);
@@ -80,25 +80,25 @@ describe("agent + mcp", () => {
   test("mcpCommands splits the dev form into command + args", () => {
     const c = mcpCommands(dev);
     expect(c.path).toBe("/Users/me/.bun/bin/bun /Users/me/lane/packages/mcp/src/main.ts");
-    expect(c.claude).toBe('claude mcp add lane --scope user -- "/Users/me/.bun/bin/bun" "/Users/me/lane/packages/mcp/src/main.ts"');
-    expect(c.codex_toml).toBe('[mcp_servers.lane]\ncommand = "/Users/me/.bun/bin/bun"\nargs = ["/Users/me/lane/packages/mcp/src/main.ts"]');
-    const bin = mcpCommands({ command: "/Applications/Lane.app/Contents/MacOS/lane-mcp", args: [], env: { LANE_DB: "/tmp/x.db" } });
-    expect(bin.claude).toBe('claude mcp add lane --scope user -e LANE_DB="/tmp/x.db" -- "/Applications/Lane.app/Contents/MacOS/lane-mcp"');
-    expect(bin.codex_toml).toBe('[mcp_servers.lane]\ncommand = "/Applications/Lane.app/Contents/MacOS/lane-mcp"\nenv = { LANE_DB = "/tmp/x.db" }');
+    expect(c.claude).toBe('claude mcp add mellow --scope user -- "/Users/me/.bun/bin/bun" "/Users/me/lane/packages/mcp/src/main.ts"');
+    expect(c.codex_toml).toBe('[mcp_servers.mellow]\ncommand = "/Users/me/.bun/bin/bun"\nargs = ["/Users/me/lane/packages/mcp/src/main.ts"]');
+    const bin = mcpCommands({ command: "/Applications/Mellow.app/Contents/MacOS/mellow-mcp", args: [], env: { MELLOW_DB: "/tmp/x.db" } });
+    expect(bin.claude).toBe('claude mcp add mellow --scope user -e MELLOW_DB="/tmp/x.db" -- "/Applications/Mellow.app/Contents/MacOS/mellow-mcp"');
+    expect(bin.codex_toml).toBe('[mcp_servers.mellow]\ncommand = "/Applications/Mellow.app/Contents/MacOS/mellow-mcp"\nenv = { MELLOW_DB = "/tmp/x.db" }');
   });
-  test("codexHasLane", () => {
-    expect(codexHasLane('model = "x"\n\n[mcp_servers.lane]\ncommand = "y"')).toBe(true);
-    expect(codexHasLane('[mcp_servers."lane"]')).toBe(true);
-    expect(codexHasLane("[mcp_servers.lanes]\n# [mcp_servers.lane]")).toBe(false);
+  test("codexHasMellow", () => {
+    expect(codexHasMellow('model = "x"\n\n[mcp_servers.mellow]\ncommand = "y"')).toBe(true);
+    expect(codexHasMellow('[mcp_servers."mellow"]')).toBe(true);
+    expect(codexHasMellow("[mcp_servers.mellows]\n# [mcp_servers.mellow]")).toBe(false);
   });
   test("agentArgv follows --help", () => {
-    expect(agentArgv("claude-code", "/c", "P", "--allowedTools <tools...>\n--output-format <format> (text, json, stream-json)")).toEqual(["/c", "-p", "P", "--allowedTools", "mcp__lane", "Bash(gh:*)", "Bash(git:*)", "--output-format", "stream-json", "--verbose"]);
-    expect(agentArgv("claude-code", "/c", "P", "--allowed-tools")).toEqual(["/c", "-p", "P", "--allowed-tools", "mcp__lane", "Bash(gh:*)", "Bash(git:*)"]);
+    expect(agentArgv("claude-code", "/c", "P", "--allowedTools <tools...>\n--output-format <format> (text, json, stream-json)")).toEqual(["/c", "-p", "P", "--allowedTools", "mcp__mellow", "Bash(gh:*)", "Bash(git:*)", "--output-format", "stream-json", "--verbose"]);
+    expect(agentArgv("claude-code", "/c", "P", "--allowed-tools")).toEqual(["/c", "-p", "P", "--allowed-tools", "mcp__mellow", "Bash(gh:*)", "Bash(git:*)"]);
     expect(agentArgv("codex", "/x", "P", "--skip-git-repo-check")).toEqual(["/x", "exec", "--skip-git-repo-check", "P"]);
   });
   test("formatAgentLine summarises claude stream-json", () => {
-    expect(formatAgentLine('{"type":"system","subtype":"init","model":"m","mcp_servers":[{"name":"lane","status":"connected"}]}')).toEqual(["Started (m) · lane MCP connected"]);
-    expect(formatAgentLine(JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "Checking PRs\n" }, { type: "tool_use", name: "mcp__lane__get_task", input: { id: "APP-1" } }] } }))).toEqual(["Checking PRs", "→ lane.get_task APP-1"]);
+    expect(formatAgentLine('{"type":"system","subtype":"init","model":"m","mcp_servers":[{"name":"mellow","status":"connected"}]}')).toEqual(["Started (m) · mellow MCP connected"]);
+    expect(formatAgentLine(JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "Checking PRs\n" }, { type: "tool_use", name: "mcp__mellow__get_task", input: { id: "APP-1" } }] } }))).toEqual(["Checking PRs", "→ mellow.get_task APP-1"]);
     expect(formatAgentLine('{"type":"result","subtype":"success","num_turns":4}')).toEqual(["Finished in 4 turns"]);
     expect(formatAgentLine("plain text")).toEqual(["plain text"]);
     expect(formatAgentLine("   ")).toEqual([]);
@@ -143,14 +143,14 @@ describe("PATH", () => {
 
 import { explainAgentFailure } from "./controller.ts";
 test("agent failures explain themselves", () => {
-  expect(explainAgentFailure("Claude Code", "claude-code", ["Not logged in · Please run /login"], 0)).toMatch(/isn't signed in: run `claude`/);
-  expect(explainAgentFailure("Codex", "codex", ["error: Not logged in"], 1)).toMatch(/codex login/);
+  expect(explainAgentFailure("Claude Code", "claude-code", ["Not logged in · Please run /login"], 0)).toMatch(/Claude Code isn't signed in. Sign in/);
+  expect(explainAgentFailure("Codex", "codex", ["error: Not logged in"], 1)).toMatch(/Codex isn't signed in/);
   expect(explainAgentFailure("Claude Code", "claude-code", ["working…", "Error: rate limited"], 1)).toBe("Claude Code exited with code 1: Error: rate limited");
   expect(explainAgentFailure("Claude Code", "claude-code", ["done"], 0)).toBeNull();
 });
 
 describe("reopening agent sessions", () => {
-  test("Claude Code gets the session id Lane picked; resume scripts cd into the folder first", async () => {
+  test("Claude Code gets the session id Mellow picked; resume scripts cd into the folder first", async () => {
     const { agentArgv, resumeScript, codexSessionId, handoffScript } = await import("./agent.ts");
     expect(agentArgv("claude-code", "/b/claude", "p", "--session-id <uuid>", "abc")).toContain("--session-id");
     expect(agentArgv("claude-code", "/b/claude", "p", "old help", "abc")).not.toContain("--session-id");

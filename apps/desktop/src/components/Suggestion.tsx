@@ -2,7 +2,7 @@
 // Used by the Inbox and the task page so both look and behave the same.
 import { forgetUndo, pushUndo } from "../lib/undo";
 import { reopenQuestion } from "../lib/actions";
-import type { Continuation, Proposal } from "@lane/core/types";
+import type { Continuation, Proposal } from "@mellow/core/types";
 import { useQueryClient } from "@tanstack/react-query";
 import { CornerDownLeft } from "lucide-react";
 import { useState } from "react";

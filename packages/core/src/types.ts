@@ -86,15 +86,15 @@ export type Settings = {
   sync_schedule: { on_wake: boolean; at: string | null };
   onboarded: boolean;
   scan_dirs: string[];
-  /** Lane's own folder where agents start when a task has no code folder ("~/Lane"). */
+  /** Mellow's own folder where agents start when a task has no code folder ("~/Mellow"). */
   agent_home: string;
   /** Your GitHub username, learned on sync. Your own repos are always in. */
   github_login: string | null;
-  /** Other GitHub owners (orgs or people) Lane may pull from. Everything else is ignored. */
+  /** Other GitHub owners (orgs or people) Mellow may pull from. Everything else is ignored. */
   github_owners: string[];
   /** Also count review requests sent to a team you're on (off: only requests to you by name). */
   github_team_reviews: boolean;
-  /** What Lane calls you ("Good morning, Pradeep"). Null: your Mac account's name. */
+  /** What Mellow calls you ("Good morning, Pradeep"). Null: your Mac account's name. */
   user_name: string | null;
 };
 

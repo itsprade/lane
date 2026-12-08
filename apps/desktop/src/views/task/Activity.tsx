@@ -1,5 +1,5 @@
 // Links chips, context/comments list (ActivityItem) and the Composer (Flow-08).
-import type { ContextKind, ContextRow, LinkRow, Task } from "@lane/core/types";
+import type { ContextKind, ContextRow, LinkRow, Task } from "@mellow/core/types";
 import { FileText, GitBranch, GitPullRequest, Hash, Link, Plus, Trash, Video, X } from "lucide-react";
 import { forwardRef, useImperativeHandle, useRef, useState } from "react";
 import { Sparkle } from "../../components/icons";

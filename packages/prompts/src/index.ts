@@ -23,7 +23,7 @@ const FALLBACKS: Record<string, string> = {
   subtask: "the first open subtask",
   id: "every task in in_progress",
   days: "14",
-  // Used when a prompt runs without Lane's fast pass (Prompt library, other agents).
+  // Used when a prompt runs without Mellow's fast pass (Prompt library, other agents).
   leads:
     "None given: find them yourself with gh and git. My open PRs (gh search prs --author=@me --state open), reviews asked of me by name (gh search prs user-review-requested:@me --state open), issues assigned to me (gh search issues --assignee=@me --state open), and branches in each project's repo_path with my recent commits and no PR. Ignore review requests sent only to a team.",
 };
