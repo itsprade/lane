@@ -2,25 +2,23 @@
 import type { AgentName } from "@mellow/core/types";
 import { Check, RefreshCw, TriangleAlert } from "lucide-react";
 import { useState } from "react";
+import { AgentConnect, agentStatus, useSignIn } from "../components/AgentConnect";
 import { MellowMark, Sparkle } from "../components/icons";
 import { Button, CodeBlock, Spinner } from "../components/ui";
 import { startUpdates } from "../lib/actions";
 import { call } from "../lib/engine";
 import { APP_NAME } from "../lib/format";
-import { useEnv, useMcpCommands, useRecentClients, useSettings } from "../lib/queries";
-import { toast, toastError } from "../lib/toast";
+import { useEnv, useMcpCommands, useSettings } from "../lib/queries";
+import { toastError } from "../lib/toast";
 import { useSetupProgress } from "../lib/setup";
 
 export function OnboardingPage() {
   const env = useEnv();
   const cmds = useMcpCommands();
-  const clients = useRecentClients().data ?? [];
   const settings = useSettings().data;
   const [agent, setAgent] = useState<AgentName>("claude-code");
-  const [installing, setInstalling] = useState(false);
+  const ghSignIn = useSignIn((e) => !!e?.gh_user);
   const setup = useSetupProgress();
-
-  const connected = (a: AgentName) => env.data?.mcp_installed[a] || clients.some((c) => c.client === a);
 
   const finish = async () => {
     try {
@@ -44,7 +42,7 @@ export function OnboardingPage() {
 
           <section className="onb-step card">
             <StepHead n={1} title="Connect an agent" done={setup.steps[0]!.done} doneLabel={`${agent === "codex" ? "Codex" : "Claude Code"} connected`} />
-            <p className="muted small onb-why">Your agent (Claude Code or Codex) reads your work and suggests tasks. This adds {APP_NAME} to its tools.</p>
+            <p className="muted small onb-why">Your agent (Claude Code or Codex) reads your work and builds your tasks. Pick one, then follow the steps.</p>
             <div className="row gap-8">
               {(["claude-code", "codex"] as const).map((a) => (
                 <button key={a} type="button" className={`agent-tile ${agent === a ? "active" : ""}`} onClick={() => setAgent(a)}>
@@ -54,30 +52,12 @@ export function OnboardingPage() {
                 </button>
               ))}
             </div>
-            {connected(agent) ? null : cmds.data ? <CodeBlock code={agent === "codex" ? cmds.data.codex_toml : cmds.data.claude} label={agent === "codex" ? "Add to ~/.codex/config.toml" : "Run in a terminal"} /> : cmds.isLoading ? <Spinner /> : <div className="muted small">Couldn't load the install command: {(cmds.error as Error | null)?.message}</div>}
-            {!connected(agent) && (
-              <div className="row gap-8">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={installing}
-                  icon={installing ? <Spinner size={12} /> : undefined}
-                  onClick={async () => {
-                    setInstalling(true);
-                    try {
-                      const r = await call<{ ok: boolean; output: string }>("installMcp", agent);
-                      toast(r.ok ? "Installed" : r.output, r.ok ? "success" : "error");
-                      void env.refetch();
-                    } catch (e) {
-                      toastError(e);
-                    } finally {
-                      setInstalling(false);
-                    }
-                  }}
-                >
-                  Install for me
-                </Button>
-              </div>
+            <AgentConnect agent={agent} />
+            {cmds.data && !agentStatus(env.data, agent).ready && (
+              <details className="onb-manual">
+                <summary>Set it up by hand instead</summary>
+                <CodeBlock code={agent === "codex" ? cmds.data.codex_toml : cmds.data.claude} label={agent === "codex" ? "Add to ~/.codex/config.toml" : "Run in a terminal"} />
+              </details>
             )}
           </section>
 
@@ -90,9 +70,17 @@ export function OnboardingPage() {
               </span>
             )}
             {env.data?.gh && !env.data.gh_user && (
-              <span className="hint-warn small">
-                <TriangleAlert size={12} /> gh isn't signed in. Run <span className="mono">gh auth login</span> in a terminal
-              </span>
+              <div className="row gap-8 onb-why">
+                {ghSignIn.waiting ? (
+                  <span className="muted small row gap-6">
+                    <Spinner size={12} /> Finish signing in in your browser…
+                  </span>
+                ) : (
+                  <Button size="sm" variant="primary" onClick={() => void ghSignIn.start("github")}>
+                    Sign in to GitHub
+                  </Button>
+                )}
+              </div>
             )}
           </section>
 

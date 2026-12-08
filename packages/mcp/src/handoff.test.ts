@@ -75,3 +75,22 @@ test("connecting Codex drops the old [mcp_servers.lane] table and its sub-tables
   const toml = 'model = "o3"\n\n[mcp_servers.lane]\ncommand = "/Applications/Lane.app/Contents/MacOS/lane-mcp"\n\n[mcp_servers.lane.env]\nLANE_DB = "/x"\n\n[mcp_servers.github]\ncommand = "gh-mcp"\n';
   expect(dropCodexServer(toml, "lane")).toBe('model = "o3"\n\n[mcp_servers.github]\ncommand = "gh-mcp"\n');
 });
+
+test("sign-in status: claude auth status JSON, codex login status exit code, null without the CLI", async () => {
+  const { agentSignedIn } = await import("./extras.ts");
+  const out = (stdout: string, code = 0) => async () => ({ code, stdout, stderr: "" });
+  expect(await agentSignedIn("claude-code", "/bin/claude", out('{"loggedIn": true}'))).toBe(true);
+  expect(await agentSignedIn("claude-code", "/bin/claude", out('{"loggedIn": false}', 1))).toBe(false);
+  expect(await agentSignedIn("claude-code", "/bin/claude", out("Not logged in", 1))).toBe(false);
+  expect(await agentSignedIn("codex", "/bin/codex", out("Logged in using ChatGPT"))).toBe(true);
+  expect(await agentSignedIn("codex", "/bin/codex", out("Not logged in", 1))).toBe(false);
+  expect(await agentSignedIn("claude-code", null, out(""))).toBeNull();
+});
+
+test("sign-in script runs the CLI login in a login shell, quoted", async () => {
+  const { signInScript } = await import("./extras.ts");
+  const s = signInScript("Claude Code", ["/Users/me/my bin/claude", "auth", "login"]);
+  expect(s.startsWith("#!/bin/zsh -l\n")).toBe(true);
+  expect(s).toContain("'/Users/me/my bin/claude' 'auth' 'login'");
+  expect(s).toContain("Signing in to Claude Code");
+});

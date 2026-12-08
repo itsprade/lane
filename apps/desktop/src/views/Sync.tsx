@@ -1,6 +1,7 @@
 // Get updates running (Flow-02).
 import type { SyncState } from "@mellow/core/types";
 import { AlertTriangle, ArrowRight, Check, CircleDot, RefreshCw, X } from "lucide-react";
+import { useSignIn } from "../components/AgentConnect";
 import { Avatar, Button, Chip, Empty, ProgressBar, Spinner } from "../components/ui";
 import { startUpdates } from "../lib/actions";
 import { call } from "../lib/engine";
@@ -18,6 +19,7 @@ const FROM: Record<Source["source"], SyncState["found"][number]["from"][]> = { g
 const sourceLabel = (src: Source) => (src.source === "local_repos" ? "Code on this Mac" : src.label);
 
 export function SyncPage() {
+  const signIn = useSignIn((e) => e?.signed_in?.["claude-code"] !== false && e?.signed_in?.codex !== false);
   const s = useSyncState().data;
   const qc = useQueryClient();
   if (!s) return <div className="page loading" />;
@@ -83,6 +85,7 @@ export function SyncPage() {
                         ? foundSummary(s.found.filter((f) => FROM[src.source]?.includes(f.from)).length, src.source === "agent" ? null : forAgent(src.detail))
                         : null;
                   const connect = src.source === "agent" && src.state === "error" && /Connect .* in Settings/.test(src.detail ?? "");
+                  const signInTo = src.source === "agent" && /isn't signed in/.test(src.detail ?? "") ? (/^Codex/.test(src.detail ?? "") ? "codex" : "claude-code") : null;
                   return (
                     <div key={src.source} className={`sync-source st-${st}`}>
                       <span className="sync-state-icon">
@@ -97,6 +100,11 @@ export function SyncPage() {
                         </span>
                       )}
                       <span className="spacer" />
+                      {signInTo && (
+                        <Button size="sm" variant="ghost" disabled={signIn.waiting} onClick={() => void signIn.start(signInTo)}>
+                          {signIn.waiting ? "Waiting for sign-in…" : "Sign in"}
+                        </Button>
+                      )}
                       {connect && (
                         <Button size="sm" variant="ghost" onClick={() => navigate("#/settings/mcp")}>
                           Connect

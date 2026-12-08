@@ -2,7 +2,7 @@
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { AGENTS, APP_NAME, APP_SLUG, assertEnum, MellowError, type AgentName, type EngineExtras, type EnvInfo, type MellowService } from "@mellow/core";
+import { AGENTS, APP_NAME, APP_SLUG, assertEnum, MellowError, type AgentName, type EngineExtras, type EnvInfo, type SignInTarget, type MellowService } from "@mellow/core";
 import { PROMPTS, renderPrompt } from "@mellow/prompts";
 import {
   AGENT_BIN,
@@ -121,6 +121,37 @@ function pruneOldScripts(dir: string, maxAgeMs = 7 * 86_400_000) {
   } catch {}
 }
 
+/** `claude auth status` prints JSON with loggedIn; `codex login status` exits 0 when signed in. */
+export async function agentSignedIn(agent: AgentName, bin: string | null, run: Runner): Promise<boolean | null> {
+  if (!bin) return null;
+  if (agent === "codex") {
+    const r = await run([bin, "login", "status"], { timeoutMs: 10_000 }).catch(() => null);
+    return r ? r.code === 0 : null;
+  }
+  const r = await run([bin, "auth", "status", "--json"], { timeoutMs: 10_000 }).catch(() => null);
+  if (!r) return null;
+  try {
+    return (JSON.parse(r.stdout) as { loggedIn?: boolean }).loggedIn === true;
+  } catch {
+    return r.code === 0 ? true : /not logged in|logged out/i.test(`${r.stdout}${r.stderr}`) ? false : null;
+  }
+}
+
+/** The Terminal script for a sign-in: run the CLI's login, then say what to do next. */
+export function signInScript(label: string, argv: string[]): string {
+  const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
+  return [
+    "#!/bin/zsh -l",
+    "clear",
+    `echo ${q(`Signing in to ${label}. Your browser will open; finish there.`)}`,
+    "echo",
+    argv.map(q).join(" "),
+    "echo",
+    `echo ${q(`Done. Close this window and go back to ${APP_NAME}.`)}`,
+    "",
+  ].join("\n");
+}
+
 export function createExtras(lane: MellowService, emit: (event: string, data: unknown) => void, opts: { run?: Runner } = {}): EngineExtras {
   const run = opts.run ?? defaultRunner;
   const bins = () => ({ gh: which("gh"), git: which("git"), claude: which("claude"), codex: which("codex") });
@@ -202,10 +233,12 @@ export function createExtras(lane: MellowService, emit: (event: string, data: un
     async env(): Promise<EnvInfo> {
       const b = bins();
       const launch = mcpLaunch();
-      const [ghUser, claudeMcp, codexMcp] = await Promise.all([
+      const [ghUser, claudeMcp, codexMcp, claudeIn, codexIn] = await Promise.all([
         b.gh ? run([b.gh, "api", "user", "--jq", ".login"], { timeoutMs: 10_000 }).then((r) => (r.code === 0 ? r.stdout.trim() || null : null)) : null,
         mcpInstalled("claude-code", b.claude, run),
         mcpInstalled("codex", b.codex, run),
+        agentSignedIn("claude-code", b.claude, run),
+        agentSignedIn("codex", b.codex, run),
       ]);
       return {
         claude: b.claude,
@@ -215,6 +248,7 @@ export function createExtras(lane: MellowService, emit: (event: string, data: un
         git: b.git,
         mellow_mcp_path: displayCommand(launch),
         mcp_installed: { "claude-code": claudeMcp, codex: codexMcp },
+        signed_in: { "claude-code": claudeIn, codex: codexIn },
         db_path: lane.db.$client.filename,
       };
     },
@@ -353,6 +387,27 @@ export function createExtras(lane: MellowService, emit: (event: string, data: un
     },
 
     mcpCommands: () => mcpCommands(mcpLaunch()),
+
+    async signIn(target: SignInTarget) {
+      assertEnum("target", target, ["claude-code", "codex", "github"] as const);
+      const b = bins();
+      const spec =
+        target === "github"
+          ? { bin: b.gh, label: "GitHub", args: ["auth", "login", "--web", "--hostname", "github.com", "--git-protocol", "https"], missing: "GitHub CLI (gh) isn't installed. Run: brew install gh" }
+          : target === "codex"
+            ? { bin: b.codex, label: "Codex", args: ["login"], missing: "Codex isn't installed on this Mac." }
+            : { bin: b.claude, label: "Claude Code", args: ["auth", "login"], missing: "Claude Code isn't installed on this Mac." };
+      if (!spec.bin) throw new MellowError(spec.missing);
+      const dir = handoffDir();
+      mkdirSync(dir, { recursive: true });
+      pruneOldScripts(dir);
+      const script_path = join(dir, `sign-in-${target}-${Date.now()}.command`);
+      writeFileSync(script_path, signInScript(spec.label, [spec.bin, ...spec.args]), { mode: 0o755 });
+      chmodSync(script_path, 0o755);
+      const command = terminalCommand(lane.getSettings().terminal_template, script_path);
+      const r = await run(["/bin/sh", "-c", command], { timeoutMs: 15_000 });
+      if (r.code !== 0) throw new MellowError(`Couldn't open the terminal (${command}): ${(r.stderr || r.stdout).trim() || `exit ${r.code}`}`);
+    },
 
     async installMcp(agent: AgentName) {
       assertEnum("agent", agent, AGENTS);

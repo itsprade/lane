@@ -1,5 +1,6 @@
 // Settings: projects, agents & trust, get updates, terminal; advanced: connect an agent (MCP), prompts, developer.
 import type { Settings, TrustKey, TrustLevel } from "@mellow/core/types";
+import { AgentConnect } from "../../components/AgentConnect";
 import { Copy, Plus, Settings as SettingsIcon, X } from "lucide-react";
 import { useState } from "react";
 import { Sparkle } from "../../components/icons";
@@ -95,32 +96,17 @@ function McpSettings() {
   const env = useEnv();
   const clients = useRecentClients().data ?? [];
   const calls = useRecentCalls().data ?? [];
-  const [busy, setBusy] = useState<string | null>(null);
-  const install = async (agent: "claude-code" | "codex") => {
-    setBusy(agent);
-    try {
-      const r = await call<{ ok: boolean; output: string }>("installMcp", agent);
-      toast(r.ok ? `${agentLabel(agent)} connected` : `Couldn't connect ${agentLabel(agent)}`, r.ok ? "success" : "error");
-      void env.refetch();
-    } catch (e) {
-      toastError(e);
-    } finally {
-      setBusy(null);
-    }
-  };
   const recent = new Map(clients.map((c) => [c.client, c.last_at]));
   const agentRow = (agent: "claude-code" | "codex") => (
-    <div className="setting-row" key={agent}>
+    <div className="agent-connect-block" key={agent}>
       <div className="row gap-8">
         <Avatar actor={agent} size={20} />
         <div>
           <div>{agentLabel(agent)}</div>
-          {(recent.has(agent) || (env.data && !env.data[agent === "claude-code" ? "claude" : "codex"])) && (
-            <div className="muted small">{recent.has(agent) ? `Last active ${stamp(recent.get(agent)!)}` : "Not installed on this Mac"}</div>
-          )}
+          {recent.has(agent) && <div className="muted small">Last active {stamp(recent.get(agent)!)}</div>}
         </div>
       </div>
-      <InstallButton installed={env.data?.mcp_installed[agent]} busy={busy === agent} onClick={() => void install(agent)} />
+      <AgentConnect agent={agent} />
     </div>
   );
   return (
@@ -178,15 +164,6 @@ function McpSettings() {
         </div>
       </details>
     </div>
-  );
-}
-
-function InstallButton({ installed, busy, onClick }: { installed: boolean | undefined; busy: boolean; onClick: () => void }) {
-  if (installed) return <span className="ok-pill">Connected</span>;
-  return (
-    <Button size="sm" variant="secondary" disabled={busy} icon={busy ? <Spinner size={12} /> : undefined} onClick={onClick}>
-      Connect
-    </Button>
   );
 }
 

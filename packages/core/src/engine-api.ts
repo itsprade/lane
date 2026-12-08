@@ -41,8 +41,13 @@ export type EnvInfo = {
   git: string | null;
   mellow_mcp_path: string; // what agents should launch
   mcp_installed: { "claude-code": boolean; codex: boolean };
+  /** Whether the agent CLI is signed in to its account; null when the CLI isn't installed or can't tell. */
+  signed_in: { "claude-code": boolean | null; codex: boolean | null };
   db_path: string;
 };
+
+/** What signIn can open a login for. */
+export type SignInTarget = "claude-code" | "codex" | "github";
 
 export type RepoCandidate = { path: string; name: string; github: string | null; suggested_key: string; already_added: boolean };
 
@@ -85,6 +90,8 @@ export interface EngineExtras {
   mcpCommands(): { path: string; claude: string; codex_toml: string };
   /** Runs `claude mcp add …` or appends to ~/.codex/config.toml. */
   installMcp(agent: AgentName): Promise<{ ok: boolean; output: string }>;
+  /** Opens the CLI's own sign-in (browser login) in a Terminal window. Poll env() for the result. */
+  signIn(target: SignInTarget): Promise<void>;
 }
 
 export const IDLE_SYNC: SyncState = { running: false, deep: false, started_at: null, finished_at: null, progress: 0, sources: [], found: [], log: [], error: null };

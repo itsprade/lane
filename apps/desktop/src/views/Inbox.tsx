@@ -16,6 +16,7 @@ import { toast, toastError } from "../lib/toast";
 import { openHandoff, setUi } from "../lib/ui-store";
 import { Header } from "../shell/Header";
 import { Hello } from "../components/Hello";
+import { SuggestionPanel } from "./SuggestionPanel";
 import { useQueryClient } from "@tanstack/react-query";
 
 const UNDO_MS = 30_000;
@@ -361,6 +362,7 @@ function InboxCard({
   const task = first.type === "task" ? first.task : null;
   const p0 = first.type === "proposal" ? first.proposal : null;
   const proj = p0 ? draftProject(p0, projects) : null;
+  const [preview, setPreview] = useState(false);
   return (
     <div
       className={`inbox-row ${keys.length === 0 ? "no-select" : ""} ${hasQuestion ? "is-question" : ""} ${sel > 0 ? "selected" : ""} ${focused ? "focused" : ""}`}
@@ -383,7 +385,9 @@ function InboxCard({
           {p0?.kind === "new_task" ? (
             <>
               <Chip tone="new">New</Chip>
-              <span className="ir-text">{p0.new_task?.title}</span>
+              <button type="button" className="ir-link ir-text ir-open" onClick={() => setPreview(true)} title="See the full suggestion" data-testid="suggestion-open">
+                {p0.new_task?.title}
+              </button>
               {proj && (
                 <span className="muted small" title={proj.isNew ? "A new project, added when you approve" : undefined}>
                   {proj.label}
@@ -405,6 +409,7 @@ function InboxCard({
           it.type === "task" ? <TaskStep key={it.key} item={it} /> : <ProposalBody key={it.key} p={it.proposal} projects={projects} onApprove={onApprove} onSkip={onSkip} />,
         )}
       </div>
+      {preview && p0?.new_task && <SuggestionPanel p={p0} projects={projects} onClose={() => setPreview(false)} onApprove={onApprove} onSkip={onSkip} />}
     </div>
   );
 }

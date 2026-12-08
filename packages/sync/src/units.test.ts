@@ -143,8 +143,8 @@ describe("PATH", () => {
 
 import { explainAgentFailure } from "./controller.ts";
 test("agent failures explain themselves", () => {
-  expect(explainAgentFailure("Claude Code", "claude-code", ["Not logged in · Please run /login"], 0)).toMatch(/isn't signed in: run `claude`/);
-  expect(explainAgentFailure("Codex", "codex", ["error: Not logged in"], 1)).toMatch(/codex login/);
+  expect(explainAgentFailure("Claude Code", "claude-code", ["Not logged in · Please run /login"], 0)).toMatch(/Claude Code isn't signed in. Sign in/);
+  expect(explainAgentFailure("Codex", "codex", ["error: Not logged in"], 1)).toMatch(/Codex isn't signed in/);
   expect(explainAgentFailure("Claude Code", "claude-code", ["working…", "Error: rate limited"], 1)).toBe("Claude Code exited with code 1: Error: rate limited");
   expect(explainAgentFailure("Claude Code", "claude-code", ["done"], 0)).toBeNull();
 });

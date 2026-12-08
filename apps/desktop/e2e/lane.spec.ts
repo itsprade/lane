@@ -167,7 +167,11 @@ test("inbox: a suggested task in a project that doesn't exist yet approves and c
   await page.goto("/#/inbox");
   const row = page.locator('[data-testid="inbox-row"]', { hasText: "Write the launch checklist" });
   await expect(row).toContainText("Launch prep (new)");
-  await row.getByRole("button", { name: "Approve" }).click();
+  // Not a task yet, but its title opens a preview with everything the agent drafted.
+  await row.getByTestId("suggestion-open").click();
+  await expect(page.getByTestId("suggestion-title")).toHaveText("Write the launch checklist");
+  await expect(page.getByText("Suggested task · not created yet")).toBeVisible();
+  await page.getByTestId("suggestion-approve").click();
   await expect(row).toHaveCount(0);
   await expect.poll(async () => (await engine<Project[]>(request, "listProjects")).find((p) => p.name === "Launch prep")?.key).toBeTruthy();
 

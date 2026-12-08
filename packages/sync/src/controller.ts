@@ -295,9 +295,7 @@ const AUTH_RE = /not logged in|please run \/login|invalid api key|authentication
 export function explainAgentFailure(label: string, agent: string, tail: string[], code: number | null): string | null {
   const auth = tail.find((l) => AUTH_RE.test(l));
   if (auth) {
-    return agent === "codex"
-      ? `${label} isn't signed in: run \`codex login\` in a terminal, then Get updates again`
-      : `${label} isn't signed in: run \`claude\` in a terminal and type /login, then Get updates again`;
+    return `${label} isn't signed in. Sign in, then Get updates again`;
   }
   if (code === 0) return null;
   const last = [...tail].reverse().find((l) => l.trim() && !l.startsWith("$ "));
