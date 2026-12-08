@@ -1,7 +1,7 @@
 // Settings: projects, agents & trust, get updates, terminal; advanced: connect an agent (MCP), prompts, developer.
 import type { AgentName, Settings, TrustKey, TrustLevel } from "@mellow/core/types";
 import { AgentConnect } from "../../components/AgentConnect";
-import { Check, Copy, Plus, Settings as SettingsIcon, TriangleAlert, X } from "lucide-react";
+import { ArrowUpRight, Check, Copy, Plus, Settings as SettingsIcon, TriangleAlert, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Sparkle } from "../../components/icons";
 import { Avatar, Button, CodeBlock, Segmented, Spinner, Toggle } from "../../components/ui";
@@ -17,16 +17,17 @@ import { type ThemePref, useThemePref } from "../../lib/theme";
 import { useUserName } from "../../lib/profile";
 
 const SECTIONS = [
-  { key: "profile", label: "Profile" },
-  { key: "projects", label: "Projects" },
-  { key: "mcp", label: "Connect an agent" },
-  { key: "agents", label: "Agent permissions" },
-  { key: "sync", label: "Get updates" },
-  { key: "terminal", label: "Terminal" },
-  { key: "appearance", label: "Appearance" },
-  { key: "prompts", label: "Prompt library", advanced: true },
-  { key: "developer", label: "Developer", advanced: true },
+  { key: "profile", label: "Profile", group: "General" },
+  { key: "projects", label: "Projects", group: "General" },
+  { key: "sync", label: "Get updates", group: "General" },
+  { key: "appearance", label: "Appearance", group: "General" },
+  { key: "mcp", label: "Connect an agent", group: "Agents" },
+  { key: "agents", label: "Permissions", group: "Agents" },
+  { key: "terminal", label: "Terminal", group: "Agents" },
+  { key: "prompts", label: "Prompt library", group: "Advanced" },
+  { key: "developer", label: "Developer", group: "Advanced" },
 ] as const;
+const GROUPS = ["General", "Agents", "Advanced"] as const;
 
 /** Mirrors TERMINAL_TEMPLATES in packages/core/src/service.ts. */
 const TERMINAL_TEMPLATES: Record<Exclude<Settings["terminal"], "custom">, string> = {
@@ -59,21 +60,20 @@ export function SettingsPage({ section }: { section: string | null }) {
       </header>
       <div className="settings">
         <nav className="settings-nav">
-          {SECTIONS.filter((s) => !("advanced" in s)).map((s) => (
-            <a key={s.key} href={`#/settings/${s.key}`} className={`nav-item ${active === s.key ? "active" : ""}`}>
-              <span className="nav-label">{s.label}</span>
-            </a>
+          {GROUPS.map((g) => (
+            <div key={g} className="settings-nav-group">
+              <div className="settings-nav-head">{g}</div>
+              {SECTIONS.filter((s) => s.group === g).map((s) => (
+                <a key={s.key} href={`#/settings/${s.key}`} className={`nav-item ${active === s.key ? "active" : ""}`}>
+                  <span className="nav-label">{s.label}</span>
+                </a>
+              ))}
+            </div>
           ))}
-          <a href="#/onboarding" className="nav-item" data-testid="settings-setup-guide">
+          <a href="#/onboarding" className="nav-item settings-nav-guide" data-testid="settings-setup-guide">
             <span className="nav-label">Setup guide</span>
+            <ArrowUpRight size={13} />
           </a>
-          <div className="settings-nav-sep" />
-          <div className="settings-nav-head">Advanced</div>
-          {SECTIONS.filter((s) => "advanced" in s).map((s) => (
-            <a key={s.key} href={`#/settings/${s.key}`} className={`nav-item ${active === s.key ? "active" : ""}`}>
-              <span className="nav-label">{s.label}</span>
-            </a>
-          ))}
         </nav>
         <div className="settings-body">
           {active === "projects" && <ProjectsSettings />}

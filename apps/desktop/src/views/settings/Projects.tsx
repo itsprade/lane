@@ -1,5 +1,5 @@
 import type { Project } from "@mellow/core/types";
-import { ChevronRight, Trash } from "lucide-react";
+import { Info, Trash } from "lucide-react";
 import { useState } from "react";
 import { InlineEditable } from "../../components/InlineEditable";
 import { Button, IconButton } from "../../components/ui";
@@ -35,22 +35,22 @@ export function ProjectForm({ onDone }: { onDone?: () => void }) {
   );
 }
 
-type Patch = Partial<Pick<Project, "name" | "repo_path" | "github" | "color">>;
+type Patch = Partial<Pick<Project, "name" | "color">>;
 
 function ProjectRow({ p }: { p: Project }) {
-  const [open, setOpen] = useState(false);
   const upd = (patch: Patch) => void call("updateProject", p.key, patch).catch(toastError);
-  const hasCode = !!(p.repo_path || p.github);
+  const code = [p.repo_path, p.github].filter(Boolean).join("\n");
   return (
     <div className="proj-item">
       <div className="proj-line">
         <input type="color" className="color-input" value={p.color} onChange={(e) => upd({ color: e.target.value })} aria-label={`${p.name} colour`} />
         <InlineEditable className="proj-name" value={p.name} required onSave={(v) => upd({ name: v })} ariaLabel="name" />
+        {code && (
+          <span className="proj-info" title={code} aria-label={`Code: ${code}`}>
+            <Info size={13} />
+          </span>
+        )}
         <span className="muted small">{p.open_count} open</span>
-        <button type="button" className={`proj-code-toggle ${open ? "open" : ""}`} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-          <ChevronRight size={12} />
-          {hasCode ? "Code linked" : "Link code"}
-        </button>
         <IconButton
           label={`Delete ${p.name}`}
           onClick={async () => {
@@ -65,19 +65,6 @@ function ProjectRow({ p }: { p: Project }) {
           <Trash size={14} />
         </IconButton>
       </div>
-      {open && (
-        <div className="proj-code">
-          <p className="muted small">Optional. Lets an agent find the code when you hand it a task in this project.</p>
-          <label className="proj-field">
-            <span>Folder</span>
-            <InlineEditable className="mono small" value={p.repo_path} placeholder="/path/to/folder" onSave={(v) => upd({ repo_path: v || null })} ariaLabel="code folder" />
-          </label>
-          <label className="proj-field">
-            <span>GitHub</span>
-            <InlineEditable className="mono small" value={p.github} placeholder="owner/repo" onSave={(v) => upd({ github: v || null })} ariaLabel="github" />
-          </label>
-        </div>
-      )}
     </div>
   );
 }
