@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag to build the Mac app for Apple silicon and Intel and draft a GitHub release:
+# Push a tag to build one universal Mac app (Apple silicon + Intel) and draft a GitHub release:
 #   bun run version 0.1.0-beta.1, merge that through a PR (main is protected), then
 #   git switch main && git pull && git tag v0.1.0-beta.1 && git push origin v0.1.0-beta.1
 # Tags with a suffix (v0.1.0-beta.1) are marked pre-release. The release stays a draft until you publish it.
@@ -33,17 +33,9 @@ env:
 
 jobs:
   release:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-15 # Apple silicon
-            mcp_target: darwin-arm64
-            rust_target: aarch64-apple-darwin
-          - runner: macos-15-intel
-            mcp_target: darwin-x64
-            rust_target: x86_64-apple-darwin
-    runs-on: ${{ matrix.runner }}
+    # One universal app (Apple silicon + Intel in one bundle), so nobody downloads the wrong one
+    # and macOS never offers Rosetta.
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -53,7 +45,7 @@ jobs:
           bun-version: 1.4.5
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.rust_target }}
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: apps/desktop/src-tauri
@@ -71,7 +63,7 @@ jobs:
       - run: bun test packages
 
       - name: Build lane-mcp sidecar
-        run: bun packages/mcp/scripts/build.ts ${{ matrix.mcp_target }}
+        run: bun packages/mcp/scripts/build.ts darwin-universal
 
       - name: Signing mode
         env:
@@ -103,12 +95,10 @@ jobs:
         with:
           projectPath: apps/desktop
           tauriScript: bunx tauri
-          args: --target ${{ matrix.rust_target }}
+          args: --target universal-apple-darwin
           tagName: ${{ env.TAG }}
           releaseName: Lane ${{ env.TAG }}
           releaseBody: |
-            See the assets below. Apple silicon: `Lane_*_aarch64.dmg`. Intel: `Lane_*_x64.dmg`.
-
-            If macOS says the app can't be opened, right-click Lane in Applications and choose Open, or run `xattr -cr /Applications/Lane.app`.
+            Download `Lane_*_universal.dmg`. It runs natively on Apple silicon and Intel Macs (macOS 13 or later).
           releaseDraft: true
           prerelease: ${{ contains(env.TAG, '-') }}
