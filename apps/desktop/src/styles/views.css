@@ -713,8 +713,12 @@ body.board-dragging, body.board-dragging * { cursor: grabbing !important; user-s
 .sessions .session-row.live { border-color: color-mix(in srgb, var(--lane-progress) 35%, var(--border-2)); }
 .sessions-head { font-size: 12px; font-weight: 500; color: var(--text-3); text-transform: none; }
 
-/* ── Frosted header: content scrolls under it ── */
-.page > .header:has(+ .page-body) { position: absolute; top: 0; left: 0; right: 0; z-index: 6; background: color-mix(in srgb, var(--bg-app) 70%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); border-bottom-color: color-mix(in srgb, var(--border-1) 70%, transparent); }
+/* ── Header with a soft edge: content scrolls under it and fades out through a graded blur ── */
+.page > .header:is(:has(+ .page-body), :has(+ .settings), :has(+ .detail)) { position: absolute; top: 0; left: 0; right: 0; z-index: 6; background: none; border-bottom-color: transparent; }
+.page > .header:is(:has(+ .page-body), :has(+ .settings), :has(+ .detail))::before { content: ""; position: absolute; inset: 0 0 -28px 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(to bottom, var(--bg-app) 0%, color-mix(in srgb, var(--bg-app) 85%, transparent) 45%, color-mix(in srgb, var(--bg-app) 40%, transparent) 75%, transparent 100%);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 50%, transparent 100%); mask-image: linear-gradient(to bottom, #000 0%, #000 50%, transparent 100%); }
 .page > .header + .page-body { padding-top: var(--header-h); scroll-padding-top: var(--header-h); }
 
 /* ── Calm inbox cards: title + actions, why, one quiet meta line ── */
@@ -742,3 +746,9 @@ body.board-dragging, body.board-dragging * { cursor: grabbing !important; user-s
 .ir-change { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-1); }
 .ir-pr { display: inline-flex; align-items: center; gap: 5px; color: var(--text-3); text-decoration: none; }
 .ir-pr:hover { color: var(--text-2); }
+/* Settings and a task's page: the main column scrolls under the header; the side columns start below it. */
+.page > .header + .settings > .settings-nav, .page > .header + .detail > .right-panel { margin-top: var(--header-h); }
+.page > .header + .settings > .settings-body { padding-top: calc(var(--header-h) + 24px); scroll-padding-top: var(--header-h); }
+.page > .header + .detail > .detail-main { padding-top: var(--header-h); scroll-padding-top: var(--header-h); }
+/* Board columns: cards fade out softly under the column title. */
+.board-col-body { padding-top: 6px; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12px); mask-image: linear-gradient(to bottom, transparent 0, #000 12px); }
