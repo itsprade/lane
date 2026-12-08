@@ -1,0 +1,82 @@
+/* Design tokens — BRIEF §5. Every colour in the app comes from these variables. */
+:root {
+  /* surfaces */
+  --bg-app: #111214;      --bg-sidebar: #0B0C0E;
+  --surface-1: #15161A;   --surface-2: #17181B;   --surface-menu: #1A1B1F;
+  --hover: #1C1D21;       --selected: #232428;    --menu-selected: #26272C;
+  /* borders */
+  --border-1: #1E1F23;    --border-2: #232428;    --border-3: #2A2B30;  --border-menu: #2C2D33;
+  /* text */
+  --text-1: #EDEEF0;  --text-2: #C9CCD1;  --text-body: #D5D7DB;  --text-3: #9A9FA8;  --text-4: #8A8F98;
+  /* brand */
+  --brand-gradient: linear-gradient(100deg, #7FD8F5 0%, #9FA8FF 36%, #E7A6E0 70%, #FFC59E 100%);
+  --brand-solid: #9FA8FF;           /* checkboxes, focus borders, selected outlines */
+  --on-brand: #0B0C0E;              /* text/icons on the gradient — never white */
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-solid) 24%, transparent);
+  /* agent UI (suggestions, agent buttons): neutral grey; the brand gradient is the only accent */
+  --agent-bg: #18191C;  --agent-border: #2A2B30;  --agent-text: #D5D7DB;
+  --selection: color-mix(in srgb, var(--brand-solid) 32%, transparent);
+  /* lanes */
+  --lane-backlog: #9A9FA8;  /* dashed ring */
+  --lane-progress: #E8A23A; /* half-filled ring */
+  --lane-waiting: #4EA7FC;  /* ring */
+  --lane-week: #7C86E8;     /* filled */
+  --lane-done: #4CB782;     /* filled */
+  /* PR state dots */
+  --pr-open: #4CB782; --pr-draft: #8A8F98; --pr-review: #4EA7FC; --pr-changes: #F2994A; --pr-merged: #9F8CF5;
+  /* priority */
+  --prio-urgent: #F2994A; --prio-high: #E8A23A; --prio-medium: #9A9FA8; --prio-low: #62666D;
+  /* projects (defaults; user can change) */
+  --proj-1: #B48CF2; --proj-2: #4EA7FC; --proj-3: #4CB782; --proj-4: #E8A23A;
+  /* actors */
+  --av-claude: #D9A27A; --av-codex: #8FD1B5; --av-me: #AAB2F5; --av-github: #C9CCD1; --av-slack: #E0A6D8; --av-meeting: #9CCBFD;
+  /* chips "from → to" */
+  --chip-progress-bg: #33260F; --chip-progress-fg: #F0C27A;
+  --chip-waiting-bg: #15273A;  --chip-waiting-fg: #9CCBFD;
+  --chip-week-bg: #22243F;     --chip-week-fg: #BDC2F8;
+  --chip-new-bg: #15301F;      --chip-new-fg: #7FD3A4;
+  /* status banners */
+  --working-bg: #1B1A16; --working-border: #3A2F1A; --working-text: #F0C27A;
+  --success-bg: #15301F; --success-border: #1F4A2F; --success-text: #7FD3A4;
+}
+
+/* Non-colour tokens */
+:root {
+  --font-ui: "Inter", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --r-xs: 5px; --r-sm: 6px; --r-md: 8px; --r-lg: 10px; --r-xl: 12px;
+  --shadow-menu: 0 16px 40px rgba(0, 0, 0, .5);
+  --shadow-modal: 0 24px 64px rgba(0, 0, 0, .5);
+  --danger: #EB5757;
+  --sidebar-w: 228px;
+  --header-h: 52px;
+  --titlebar-h: 38px;
+}
+
+/* Light theme: Settings → Appearance (lib/theme.ts sets data-theme on <html>). */
+[data-theme="light"] {
+  /* Pure white for content and cards; neutral (no blue cast) greys around them. */
+  --bg-app: #FFFFFF;      --bg-sidebar: #F4F4F4;
+  --surface-1: #FFFFFF;   --surface-2: #F6F6F6;   --surface-menu: #FFFFFF;
+  --hover: #F3F3F3;       --selected: #EDEDED;    --menu-selected: #F0F0F0;
+  --border-1: #EFEFEF;    --border-2: #E8E8E8;    --border-3: #DEDEDE;  --border-menu: #E6E6E6;
+  --text-1: #111111;  --text-2: #303030;  --text-body: #262626;  --text-3: #666666;  --text-4: #8C8C8C;
+  --brand-solid: #5E6AD2;
+  --on-brand: #0B0C0E;
+  --agent-bg: #F6F6F6;  --agent-border: #E6E6E6;  --agent-text: #303030;
+  --lane-backlog: #8C8C8C; --prio-medium: #8C8C8C; --prio-low: #B8B8B8;
+  --av-claude: #B5703F; --av-codex: #2F8F67; --av-me: #5E6AD2; --av-github: #4D4D4D; --av-slack: #A8479C; --av-meeting: #2F78C4;
+  --chip-progress-bg: #FCEFD9; --chip-progress-fg: #8A5A0E;
+  --chip-waiting-bg: #E1EFFE;  --chip-waiting-fg: #1D5C99;
+  --chip-week-bg: #E9EAFC;     --chip-week-fg: #3E47A8;
+  --chip-new-bg: #E2F5EA;      --chip-new-fg: #1F7A47;
+  --working-bg: #FFF8EC; --working-border: #F3DDB4; --working-text: #8A5A0E;
+  --success-bg: #E2F5EA; --success-border: #BFE6CF; --success-text: #1F7A47;
+  /* Hairline edges: a 0.5px ring plus a soft drop instead of a 1px border. */
+  --hairline: 0 0 0 .5px rgba(0, 0, 0, .18);
+  --elev-1: 0 0 0 .5px rgba(0, 0, 0, .16), 0 .5px 0 rgba(0, 0, 0, .04);
+  --elev-2: 0 0 0 .5px rgba(0, 0, 0, .14), 0 1px 1px rgba(0, 0, 0, .04), 0 4px 12px rgba(0, 0, 0, .04);
+  --elev-hover: 0 0 0 .5px rgba(0, 0, 0, .22), 0 1px 1px rgba(0, 0, 0, .05);
+  --shadow-menu: 0 0 0 .5px rgba(0, 0, 0, .12), 0 12px 32px rgba(0, 0, 0, .12), 0 2px 6px rgba(0, 0, 0, .05);
+  --shadow-modal: 0 0 0 .5px rgba(0, 0, 0, .10), 0 24px 64px rgba(0, 0, 0, .16), 0 2px 8px rgba(0, 0, 0, .06);
+}

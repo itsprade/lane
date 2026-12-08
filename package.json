@@ -1,0 +1,21 @@
+{
+  "name": "lane",
+  "private": true,
+  "type": "module",
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "bun run --cwd apps/desktop tauri dev",
+    "dev:web": "bun run --cwd apps/desktop dev",
+    "build": "bun run build:mcp && bun run --cwd apps/desktop tauri build",
+    "build:mcp": "bun run --cwd packages/mcp build",
+    "db:generate": "bun run --cwd packages/core db:generate",
+    "typecheck": "tsc -p packages/tsconfig.json && tsc -p apps/desktop/tsconfig.json",
+    "docs": "bun packages/mcp/scripts/gen-docs.ts",
+    "test": "bun test packages",
+    "inspect": "bunx @modelcontextprotocol/inspector bun packages/mcp/src/main.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "typescript": "7.0.2"
+  }
+}

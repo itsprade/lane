@@ -1,0 +1,72 @@
+// Prompt library: single source for MCP prompts, the UI library and hand-off.
+// Text imports are embedded by `bun build --compile`.
+import shared from "../prompts/_shared.md" with { type: "text" };
+import bootstrap from "../prompts/bootstrap.md" with { type: "text" };
+import enrich_task from "../prompts/enrich_task.md" with { type: "text" };
+import git_sweep from "../prompts/git_sweep.md" with { type: "text" };
+import meeting_digest from "../prompts/meeting_digest.md" with { type: "text" };
+import morning_sync from "../prompts/morning_sync.md" with { type: "text" };
+import slack_sweep from "../prompts/slack_sweep.md" with { type: "text" };
+import work_on_task from "../prompts/work_on_task.md" with { type: "text" };
+import wrap_up from "../prompts/wrap_up.md" with { type: "text" };
+
+export type PromptArg = { name: string; required: boolean; default?: string };
+export type PromptDef = { name: string; title: string; description: string; args: PromptArg[]; shared: boolean; body: string };
+
+const RAW: Record<string, string> = { bootstrap, morning_sync, slack_sweep, meeting_digest, git_sweep, enrich_task, work_on_task, wrap_up };
+
+/** What an empty optional arg turns into in the prompt text. */
+const FALLBACKS: Record<string, string> = {
+  projects: "every project in list_projects",
+  channels: "the channels I'm active in",
+  repos: "every project in list_projects",
+  subtask: "the first open subtask",
+  id: "every task in in_progress",
+  days: "14",
+};
+
+function parse(name: string, raw: string): PromptDef {
+  const m = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(raw);
+  if (!m) throw new Error(`prompt ${name} is missing front matter`);
+  const meta: Record<string, string> = {};
+  for (const line of m[1]!.split("\n")) {
+    const i = line.indexOf(":");
+    if (i > 0) meta[line.slice(0, i).trim()] = line.slice(i + 1).trim();
+  }
+  const args: PromptArg[] = (meta.args ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((s) => {
+      const [n, def] = s.split("=");
+      const optional = n!.endsWith("?") || def !== undefined;
+      return { name: n!.replace(/\?$/, ""), required: !optional, ...(def !== undefined ? { default: def } : {}) };
+    });
+  return { name, title: meta.title ?? name, description: meta.description ?? "", args, shared: meta.shared !== "false", body: m[2]!.trim() };
+}
+
+export const PROMPTS: PromptDef[] = Object.entries(RAW).map(([n, r]) => parse(n, r));
+export const SHARED_RULES = shared.trim();
+
+export function getPrompt(name: string): PromptDef {
+  const p = PROMPTS.find((x) => x.name === name);
+  if (!p) throw new Error(`Unknown prompt "${name}". Known: ${PROMPTS.map((x) => x.name).join(", ")}`);
+  return p;
+}
+
+/** Fills {placeholders}; shared rules are prepended unless the prompt opts out. */
+export function renderPrompt(name: string, values: Record<string, string | number | undefined | null> = {}): string {
+  const p = getPrompt(name);
+  for (const a of p.args) {
+    if (a.required && (values[a.name] === undefined || values[a.name] === null || values[a.name] === "")) {
+      throw new Error(`Prompt ${name} needs "${a.name}"`);
+    }
+  }
+  const body = p.body.replace(/\{(\w+)\}/g, (_, k: string) => {
+    const v = values[k];
+    if (v !== undefined && v !== null && String(v) !== "") return String(v);
+    const def = p.args.find((a) => a.name === k)?.default;
+    return def ?? FALLBACKS[k] ?? `{${k}}`;
+  });
+  return p.shared ? `${SHARED_RULES}\n\n${body}` : body;
+}

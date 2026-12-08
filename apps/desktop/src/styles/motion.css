@@ -1,0 +1,114 @@
+/* Motion (after Emil Kowalski's animation rules):
+   - Only occasional, pointer-driven surfaces animate. Keyboard-opened things (⌘K search) and
+     things done 100s of times a day (list navigation, page switches) stay instant.
+   - transform + opacity only; never from scale(0); strong ease-out for enter/exit; UI under 300 ms
+     (modals, drawers and toasts are the allowed exceptions).
+   - Transitions with @starting-style (not keyframes) so rapid re-triggers retarget smoothly. */
+
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* Press feedback: the interface heard you. */
+.btn, .icon-btn, .answer-option, .gh-suggest-btn, .sb-sync, .nav-item, .segmented button {
+  transition-property: background, border-color, color, box-shadow, filter, transform;
+  transition-duration: 120ms, 120ms, 120ms, 120ms, 120ms, 160ms;
+  transition-timing-function: ease, ease, ease, ease, ease, var(--ease-out);
+}
+.btn:active:not(:disabled), .answer-option:active:not(:disabled), .sb-sync:active, .gh-suggest-btn:active { transform: scale(0.97); }
+.icon-btn:active { transform: scale(0.92); }
+
+/* Dropdowns and menus: come out of their trigger, fast. */
+.menu {
+  animation: none;
+  transform-origin: top;
+  transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out);
+  @starting-style { opacity: 0; transform: scale(0.97) translateY(-2px); }
+}
+
+/* Modals: centred, scale + fade with the backdrop as one surface. */
+.scrim {
+  transition: opacity 200ms var(--ease-out);
+  @starting-style { opacity: 0; }
+}
+.modal {
+  transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out);
+  @starting-style { opacity: 0; transform: scale(0.96); }
+}
+/* ⌘K search is opened from the keyboard many times a day: instant. */
+.scrim:has(.search-modal), .scrim:has(.search-modal) .modal { transition: none; }
+
+/* Side sheet (hand-off): slides in from the right on the drawer curve. */
+.sidepanel {
+  transition: transform 360ms var(--ease-drawer);
+  @starting-style { transform: translateX(100%); }
+}
+
+/* Toasts: rise from below, a touch slower and softer than UI. */
+.toast {
+  animation: none;
+  transition: opacity 320ms ease, transform 320ms ease;
+  @starting-style { opacity: 0; transform: translateY(100%); }
+}
+
+/* Bulk bar: lifts in under the list. */
+.bulkbar {
+  transition: opacity 200ms var(--ease-out), translate 200ms var(--ease-out);
+  @starting-style { opacity: 0; translate: 0 8px; }
+}
+
+/* A card arriving in the inbox (e.g. a suggestion that shows up after you answer): fade, barely move. */
+.inbox-row { transition: background 120ms ease, border-color 120ms ease, box-shadow 120ms ease; }
+.suggestion {
+  transition: background 120ms ease, border-color 120ms ease, box-shadow 120ms ease, opacity 220ms var(--ease-out), transform 220ms var(--ease-out);
+  @starting-style { opacity: 0; transform: translateY(4px); }
+}
+
+/* Switches and checks: state change, quick. The knob stretches while pressed (tiny element, so width is fine). */
+.toggle { transition: background 180ms ease; }
+.toggle-knob { transition: transform 240ms var(--ease-out), width 160ms var(--ease-out); }
+
+/* Tabs: the pill glides between options. */
+.segmented .seg-pill { transition: transform 240ms var(--ease-in-out), width 240ms var(--ease-in-out); }
+
+/* Checkbox tick draws in. */
+.checkbox svg { transition: transform 160ms var(--ease-out), opacity 120ms ease; @starting-style { transform: scale(0.6); opacity: 0; } }
+
+/* Answer options: the radio fills as you point at it. */
+.answer-radio { transition: border-color 120ms ease, box-shadow 160ms var(--ease-out); }
+
+/* Inbox badge: a gentle pop when the count changes (state indication). */
+.nav-item .badge-gradient { transition: transform 200ms var(--ease-out); @starting-style { transform: scale(0.8); } }
+.checkbox { transition: background 120ms ease, border-color 120ms ease, transform 160ms var(--ease-out); }
+.checkbox:active { transform: scale(0.9); }
+
+/* Progress fills move, they don't enter: ease-in-out. */
+.progress-fill { transition: width 400ms var(--ease-in-out); }
+
+/* Reduced motion: keep the fades that explain what changed, drop movement. */
+@media (prefers-reduced-motion: reduce) {
+  .menu, .modal, .suggestion, .toast { @starting-style { transform: none; } }
+  .sidepanel { transition: opacity 200ms ease; @starting-style { transform: none; opacity: 0; } }
+  .bulkbar { @starting-style { translate: none; } }
+  .segmented .seg-pill, .toggle-knob { transition-duration: 0ms; }
+  .btn:active, .icon-btn:active, .answer-option:active, .sb-sync:active, .checkbox:active, .gh-suggest-btn:active { transform: none; }
+}
+
+/* Inbox greeting: enters once (title, then the line under it), the gradient sweeps across the name a single
+   time and settles. No endless loops on a screen you open many times a day. Off with reduced motion. */
+.hello-title { animation: rise 380ms var(--ease-out) both; }
+.hello-sub { animation: rise 380ms var(--ease-out) 60ms both; }
+.hello-gradient { background-position: 0% 50%; animation: sweep 1400ms var(--ease-in-out) 120ms both; }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+@keyframes sweep { from { background-position: 100% 50%; } to { background-position: 0% 50%; } }
+
+/* Inbox cards: one gentle staggered entrance when the page opens (35 ms apart, capped), never on hover/refetch. */
+.inbox-row { animation: rise 300ms var(--ease-out) both; animation-delay: calc(min(var(--i, 0), 8) * 35ms + 80ms); }
+
+@media (prefers-reduced-motion: reduce) {
+  .hello-title, .hello-sub, .inbox-row { animation: fade 240ms ease both; animation-delay: 0ms; }
+  .hello-gradient { animation: none; }
+}
+@keyframes fade { from { opacity: 0; } }

@@ -1,0 +1,291 @@
+// "Get updates" orchestration: fast pass, then the user's agent headless (deep pass).
+import { homedir } from "node:os";
+import { IDLE_SYNC, type AgentName, type LaneService, type Proposal, type SyncFound, type SyncSource, type SyncSourceStatus, type SyncState } from "@lane/core";
+import { AGENT_LABEL, agentArgv, formatAgentLine, mcpInstalled } from "./agent.ts";
+import { fastPass, GIT_ACTOR, GITHUB_ACTOR } from "./fastpass.ts";
+import { childEnv, type Runner } from "./run.ts";
+
+export const LOG_LINES = 200;
+
+/** Minimal handle on a spawned child, so tests can fake it. */
+export type AgentProcess = { lines: AsyncIterable<string>; exited: Promise<number>; kill: (signal?: number | NodeJS.Signals) => void };
+export type Spawner = (argv: string[], cwd: string) => AgentProcess;
+
+export type SyncDeps = {
+  lane: LaneService;
+  emit: (state: SyncState) => void;
+  run: Runner;
+  /** Absolute paths, or null when not installed. */
+  bins: () => { gh: string | null; git: string | null; claude: string | null; codex: string | null };
+  /** morning_sync prompt for a given `since`. */
+  prompt: (since: string) => string;
+  spawn?: Spawner;
+  pollMs?: number;
+  throttleMs?: number;
+};
+
+async function* readLines(stream: ReadableStream<Uint8Array>): AsyncIterable<string> {
+  const dec = new TextDecoder();
+  let buf = "";
+  for await (const chunk of stream as unknown as AsyncIterable<Uint8Array>) {
+    buf += dec.decode(chunk, { stream: true });
+    let i: number;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      yield buf.slice(0, i);
+      buf = buf.slice(i + 1);
+    }
+  }
+  if (buf) yield buf;
+}
+
+async function* merge(...its: AsyncIterable<string>[]): AsyncIterable<string> {
+  const queue: string[] = [];
+  const w: { wake: (() => void) | null } = { wake: null };
+  let open = its.length;
+  for (const it of its) {
+    void (async () => {
+      try {
+        for await (const l of it) {
+          queue.push(l);
+          w.wake?.();
+        }
+      } catch {}
+      open--;
+      w.wake?.();
+    })();
+  }
+  while (open > 0 || queue.length) {
+    if (queue.length) yield queue.shift()!;
+    else await new Promise<void>((r) => (w.wake = r));
+    w.wake = null;
+  }
+}
+
+export const bunSpawner: Spawner = (argv, cwd) => {
+  const p = Bun.spawn(argv, { cwd, env: childEnv(), stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+  return { lines: merge(readLines(p.stdout), readLines(p.stderr)), exited: p.exited, kill: (s) => p.kill(s as number) };
+};
+
+const SOURCE_ORDER: SyncSource[] = ["github", "local_repos", "agent"];
+
+export class SyncController {
+  private state: SyncState = structuredClone(IDLE_SYNC);
+  private child: AgentProcess | null = null;
+  private cancelled = false;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private lastEmit = 0;
+  private done: Promise<void> = Promise.resolve();
+
+  constructor(private readonly deps: SyncDeps) {}
+
+  get(): SyncState {
+    return structuredClone(this.state);
+  }
+
+  /** Resolves when the current run has finished (for tests and shutdown). */
+  whenDone(): Promise<void> {
+    return this.done;
+  }
+
+  start(opts: { deep?: boolean } = {}): SyncState {
+    if (this.state.running) return this.get();
+    const settings = this.deps.lane.getSettings();
+    const deep = opts.deep ?? settings.deep_sync;
+    const agent: AgentName = settings.default_agent;
+    const label = AGENT_LABEL[agent];
+    const off = (on: boolean, why: string, next: string | null): Pick<SyncSourceStatus, "state" | "detail"> => (on ? { state: "next", detail: next } : { state: "skipped", detail: why });
+    // Slack and meeting notes aren't sources Lane reads: the agent reads them through its own
+    // connectors during the deep pass, so they show up in the agent row, not as rows of their own.
+    const extras = [settings.sources.slack && "Slack", settings.sources.meetings && "meeting notes"].filter(Boolean).join(", ");
+    const sources: SyncSourceStatus[] = [
+      { source: "github", label: "GitHub", ...off(settings.sources.github, "Off in Settings", null) },
+      { source: "local_repos", label: "Local repos", ...off(settings.sources.local_repos, "Off in Settings", null) },
+      { source: "agent", label, ...off(deep, "Deep sync is off", extras ? `Also reads ${extras}` : null) },
+    ];
+    this.cancelled = false;
+    this.state = { running: true, deep, started_at: this.deps.lane.iso(), finished_at: null, progress: 0, sources, found: [], log: [], error: null };
+    this.emit(true);
+    const since = settings.last_sync_at ?? new Date(this.deps.lane.now().getTime() - 86_400_000).toISOString();
+    this.done = this.run(agent, since, settings.sources).catch((e: Error) => {
+      this.state.error = e.message;
+    }).finally(() => this.finish());
+    return this.get();
+  }
+
+  cancel(): SyncState {
+    if (!this.state.running) return this.get();
+    this.cancelled = true;
+    this.log("Cancelled");
+    if (this.child) {
+      const c = this.child;
+      c.kill("SIGTERM");
+      setTimeout(() => c.kill("SIGKILL"), 3000).unref?.();
+    }
+    this.emit(true);
+    return this.get();
+  }
+
+  // ───────────────────────────── internals ─────────────────────────────
+
+  private setSource(source: SyncSource, patch: Partial<SyncSourceStatus>) {
+    this.state.sources = this.state.sources.map((s) => (s.source === source ? { ...s, ...patch } : s));
+    this.state.sources.sort((a, b) => SOURCE_ORDER.indexOf(a.source) - SOURCE_ORDER.indexOf(b.source));
+    this.emit();
+  }
+
+  private log(line: string) {
+    this.state.log.push(line);
+    if (this.state.log.length > LOG_LINES) this.state.log.splice(0, this.state.log.length - LOG_LINES);
+    this.emit();
+  }
+
+  private addFound(f: SyncFound) {
+    if (f.proposal_id != null && this.state.found.some((x) => x.proposal_id === f.proposal_id)) return;
+    this.state.found.push(f);
+    this.emit();
+  }
+
+  private emit(now = false) {
+    const throttle = this.deps.throttleMs ?? 150;
+    const send = () => {
+      this.timer = null;
+      this.lastEmit = Date.now();
+      this.deps.emit(this.get());
+    };
+    if (now || throttle === 0) {
+      if (this.timer) clearTimeout(this.timer);
+      send();
+      return;
+    }
+    if (this.timer) return;
+    this.timer = setTimeout(send, Math.max(0, throttle - (Date.now() - this.lastEmit)));
+  }
+
+  /** Proposals created since the sync started (the agent writes them over MCP). */
+  private pollProposals() {
+    const since = this.state.started_at!;
+    // listProposals includes ones auto-applied under "auto" trust, which never reach the inbox.
+    for (const p of this.deps.lane.listProposals(since) as Proposal[]) {
+      if (p.created_by === GITHUB_ACTOR || p.created_by === GIT_ACTOR || p.status === "skipped") continue;
+      const from: SyncFound["from"] = p.created_by === "codex" ? "codex" : "claude-code";
+      this.addFound({ proposal_id: p.id, task_id: p.task_id, title: p.new_task?.title ?? p.task_title ?? p.question ?? p.reason, from, bucket: p.bucket });
+    }
+  }
+
+  private async run(agent: AgentName, since: string, srcs: { github: boolean; local_repos: boolean }) {
+    const { lane, run } = this.deps;
+    const bins = this.deps.bins();
+    const deep = this.state.deep;
+    const fastShare = deep ? 0.25 : 1;
+
+    // 1. Fast pass.
+    let fastDone = 0;
+    const res = await fastPass(lane, {
+      run,
+      gh: bins.gh,
+      git: bins.git,
+      sources: srcs,
+      scanDirs: lane.getSettings().scan_dirs,
+      onSource: (s) => {
+        this.setSource(s.source, s);
+        if (s.state !== "reading") {
+          fastDone++;
+          this.state.progress = (fastDone / 2) * fastShare;
+        }
+      },
+      onFound: (f) => this.addFound(f),
+      isCancelled: () => this.cancelled,
+    });
+    for (const e of res.errors.slice(0, 20)) this.log(`! ${e}`);
+    if (res.skipped_duplicates) this.log(`${res.skipped_duplicates} item${res.skipped_duplicates === 1 ? "" : "s"} already proposed or linked`);
+    this.state.progress = fastShare;
+    this.emit();
+    if (!deep || this.cancelled) return;
+
+    // 2. Deep pass: the user's agent, headless.
+    const bin = agent === "claude-code" ? bins.claude : bins.codex;
+    const label = AGENT_LABEL[agent];
+    const skipAll = (detail: string) => {
+      this.setSource("agent", { state: "skipped", detail });
+    };
+    if (!bin) return skipAll(`${label} CLI not found on PATH (${agent === "claude-code" ? "claude" : "codex"})`);
+    this.setSource("agent", { state: "reading", detail: "Checking setup" });
+    if (!(await mcpInstalled(agent, bin, run))) return skipAll(`Lane MCP server isn't registered with ${label}: Settings → MCP`);
+    const help = await run(agent === "claude-code" ? [bin, "--help"] : [bin, "exec", "--help"], { timeoutMs: 10_000 });
+    const argv = agentArgv(agent, bin, this.deps.prompt(since), help.stdout + help.stderr);
+    if (this.cancelled) return;
+
+    this.setSource("agent", { state: "reading", detail: `Running morning_sync since ${since.slice(0, 16).replace("T", " ")}` });
+    this.log(`$ ${AGENT_LABEL[agent]} headless: morning_sync`);
+    const spawn = this.deps.spawn ?? bunSpawner;
+    let child: AgentProcess;
+    try {
+      child = spawn(argv, homedir());
+    } catch (e) {
+      return skipAll(`Couldn't start ${label}: ${(e as Error).message}`);
+    }
+    this.child = child;
+    const started = Date.now();
+    const tail: string[] = []; // last agent output lines, for explaining failures
+    const poll = setInterval(() => {
+      try {
+        this.pollProposals();
+      } catch {}
+      // Asymptotic progress: the agent gives no total.
+      this.state.progress = fastShare + (0.95 - fastShare) * (1 - Math.exp(-(Date.now() - started) / 90_000));
+      this.emit();
+    }, this.deps.pollMs ?? 1000);
+    try {
+      await (async () => {
+        for await (const line of child.lines) {
+          for (const l of formatAgentLine(line)) {
+            this.log(l);
+            tail.push(l);
+            if (tail.length > 20) tail.shift();
+          }
+        }
+      })();
+      const code = await child.exited;
+      this.pollProposals();
+      const failure = explainAgentFailure(label, agent, tail, code);
+      const ok = !failure && !this.cancelled;
+      const detail = this.cancelled ? "Cancelled" : ok ? `${this.state.found.filter((f) => f.from === "claude-code" || f.from === "codex").length} proposals` : failure!;
+      this.setSource("agent", { state: ok ? "done" : "error", detail });
+      if (!ok && !this.cancelled) this.state.error = detail;
+    } finally {
+      clearInterval(poll);
+      this.child = null;
+    }
+  }
+
+  private finish() {
+    const { lane } = this.deps;
+    if (!this.cancelled && !this.state.error) {
+      try {
+        lane.setSetting("last_sync_at", this.state.started_at);
+      } catch (e) {
+        this.state.error = (e as Error).message;
+      }
+    }
+    if (this.cancelled) this.state.error = "Cancelled";
+    this.state.running = false;
+    this.state.finished_at = lane.iso();
+    this.state.progress = 1;
+    this.emit(true);
+  }
+}
+
+/** Known agent failures that exit 0 or with a bare code: say what the user should do. */
+const AUTH_RE = /not logged in|please run \/login|invalid api key|authentication|unauthori[sz]ed|login required/i;
+
+export function explainAgentFailure(label: string, agent: string, tail: string[], code: number | null): string | null {
+  const auth = tail.find((l) => AUTH_RE.test(l));
+  if (auth) {
+    return agent === "codex"
+      ? `${label} isn't signed in: run \`codex login\` in a terminal, then Get updates again`
+      : `${label} isn't signed in: run \`claude\` in a terminal and type /login, then Get updates again`;
+  }
+  if (code === 0) return null;
+  const last = [...tail].reverse().find((l) => l.trim() && !l.startsWith("$ "));
+  return last ? `${label} exited with code ${code}: ${last.trim().slice(0, 160)}` : `${label} exited with code ${code}`;
+}

@@ -1,0 +1,1 @@
+ALTER TABLE `proposals` ADD `dismissed` integer DEFAULT false NOT NULL;

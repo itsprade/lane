@@ -1,0 +1,97 @@
+# Lane
+
+A local-first Mac app for tracking tasks and the PRs attached to them, operated mainly by AI agents (Claude Code, Codex) through MCP. No login, no cloud: one SQLite file on your Mac, GitHub through your own `gh` CLI.
+
+> "Lane" is a working name. It lives in one constant: `packages/core/src/name.ts`.
+
+- **Inbox, not chaos.** Agents *propose* lane, priority, project and title changes; you approve them in bulk (undo for 30 s).
+- **Get updates (⌘R).** A fast pass reads GitHub and local git right away; then your own agent CLI runs headless with the `morning_sync` prompt and files proposals through MCP.
+- **Hand off with one click.** Copy a short prompt (`Work on APP-22 from Lane…`) or open Claude Code / Codex in the right repo. The task shows "agent working" live until the agent calls `end_session`.
+
+## Install
+
+Download the DMG from Releases, or:
+
+```bash
+brew install --cask OWNER/tap/lane
+```
+
+Then connect your agent (Settings → MCP shows the exact path):
+
+```bash
+claude mcp add lane --scope user -- "/Applications/Lane.app/Contents/MacOS/lane-mcp"
+```
+
+For Codex, add to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.lane]
+command = "/Applications/Lane.app/Contents/MacOS/lane-mcp"
+```
+
+Agents can read and write through `lane-mcp` even while the app is closed; changes show up when it opens.
+
+## How it fits together
+
+```
+Lane.app (Tauri 2)
+  React UI ──invoke("engine_call")──► Rust shell ──stdio JSON lines──► lane-mcp engine ─┐
+  (TanStack Query, live via "db-changed")    tray, hotkeys, notifications               │
+                                                                                         ▼
+Claude Code / Codex ──stdio MCP──► lane-mcp ─────────────────────────────────► lane.db (SQLite, WAL)
+```
+
+- `lane-mcp` is one Bun-compiled binary with two modes: the MCP server agents launch (default) and the data engine the app runs as its sidecar (`lane-mcp engine`). Both use `packages/core`, so proposal apply/undo and every rule live in one place, inside real SQLite transactions.
+- The engine polls `PRAGMA data_version`, so writes from any agent appear in the UI within ~0.5 s.
+- Database: `~/Library/Application Support/Lane/lane.db` (override with `LANE_DB`). Logs: `~/Library/Logs/Lane/`.
+
+| Path | What |
+|---|---|
+| `apps/desktop` | Tauri 2 app: React UI (`src/`), Rust shell (`src-tauri/`) |
+| `packages/core` | Drizzle schema, migrations, domain logic (ids, buckets, proposals, undo, trust) |
+| `packages/mcp` | MCP server (tools, prompts, resources, `get_guide`) and the app engine |
+| `packages/prompts` | Prompt library as Markdown (MCP prompts, hand-off, Get updates) |
+| `packages/sync` | `gh` / `git` readers that turn GitHub and local branches into proposals |
+| `docs/BRIEF.md` | Product + design brief · `docs/MCP.md` tool reference (generated) |
+
+## Develop
+
+Needs Bun, Rust (rustup) and Xcode command line tools.
+
+```bash
+bun install
+```
+
+```bash
+bun run dev
+```
+
+`bun run dev` opens the Tauri app with hot reload; it runs the engine from source with `bun`. `bun run dev:web` runs the UI in a browser against a dev database in `.dev/`.
+
+```bash
+bun test packages
+```
+
+```bash
+bun run inspect
+```
+
+`inspect` opens the MCP Inspector against the server from source. Other scripts: `bun run typecheck`, `bun run docs` (regenerates `docs/MCP.md`), `bun run db:generate` (new migration after a schema change), `bun run build:mcp`, `bun run build`.
+
+## Principles
+
+1. Local-first, no login. No tokens stored by Lane.
+2. Agents propose, the human approves.
+3. The task ID is the pointer.
+4. Every write has a source and a reason. Never invent URLs or PR numbers.
+5. Search before create.
+6. The MCP server documents itself (`get_guide`).
+7. No AI keys in Lane: Get updates runs your own installed agent on your own plan.
+
+## Release
+
+Push a `v*` tag. `.github/workflows/release.yml` builds the sidecar and the app for Apple silicon and Intel, signs, notarises and drafts a GitHub release with updater artifacts. Secrets it needs are listed at the top of the workflow. Update `packaging/homebrew/lane.rb` with the new version and checksums.
+
+## License
+
+MIT

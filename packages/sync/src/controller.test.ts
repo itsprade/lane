@@ -1,0 +1,185 @@
+import { beforeEach, expect, test } from "bun:test";
+import { LaneService, openDb, type SyncState } from "@lane/core";
+import { SyncController, type AgentProcess, type SyncDeps } from "./controller.ts";
+import type { Runner } from "./run.ts";
+
+const NOW = new Date("2026-12-08T09:00:00Z");
+let lane: LaneService;
+let events: SyncState[];
+
+beforeEach(() => {
+  lane = new LaneService(openDb(":memory:"), { now: () => NOW });
+  events = [];
+});
+
+const run: Runner = async (cmd) => {
+  const line = cmd.slice(1).join(" ");
+  if (line === "auth status") return { code: 0, stdout: "", stderr: "" };
+  if (line.startsWith("search prs")) return { code: 0, stdout: "[]", stderr: "" };
+  if (line === "mcp get lane") return { code: 0, stdout: "lane: connected", stderr: "" };
+  if (line === "--help") return { code: 0, stdout: "--allowedTools\n--output-format stream-json", stderr: "" };
+  return { code: 1, stdout: "", stderr: "unexpected" };
+};
+
+function deps(over: Partial<SyncDeps> = {}): SyncDeps {
+  return {
+    lane,
+    run,
+    emit: (s) => events.push(s),
+    bins: () => ({ gh: "/x/gh", git: "/x/git", claude: null, codex: null }),
+    prompt: (since) => `sync since ${since}`,
+    pollMs: 5,
+    throttleMs: 0,
+    ...over,
+  };
+}
+
+/** A fake child whose output we push line by line. */
+function fakeChild() {
+  const lines: string[] = [];
+  let push: (() => void) | null = null;
+  let exit!: (code: number) => void;
+  let closed = false;
+  const exited = new Promise<number>((r) => (exit = r));
+  const proc: AgentProcess & { write(l: string): void; end(code: number): void; killed: boolean } = {
+    killed: false,
+    lines: (async function* () {
+      while (true) {
+        if (lines.length) yield lines.shift()!;
+        else if (closed) return;
+        else await new Promise<void>((r) => (push = r));
+      }
+    })(),
+    exited,
+    kill() {
+      proc.killed = true;
+      proc.end(143);
+    },
+    write(l) {
+      lines.push(l);
+      push?.();
+    },
+    end(code) {
+      closed = true;
+      push?.();
+      exit(code);
+    },
+  };
+  return proc;
+}
+
+test("deep sync with no agent CLI: fast pass runs, agent skipped with a reason, last_sync_at set", async () => {
+  lane.setSetting("sources", { github: true, local_repos: true, slack: true, meetings: false });
+  const c = new SyncController(deps());
+  const s0 = c.start();
+  expect(s0.running).toBe(true);
+  expect(s0.deep).toBe(true);
+  expect(c.start().started_at).toBe(s0.started_at); // one at a time
+  await c.whenDone();
+  const s = c.get();
+  expect(s.running).toBe(false);
+  expect(s.error).toBeNull();
+  expect(s.progress).toBe(1);
+  const by = Object.fromEntries(s.sources.map((x) => [x.source, x]));
+  expect(by.github!.state).toBe("done");
+  expect(by.local_repos).toMatchObject({ state: "done", detail: "No repos with your recent commits" });
+  expect(by.agent).toMatchObject({ state: "skipped", label: "Claude Code" });
+  expect(by.agent!.detail).toContain("not found");
+  // Slack / meeting notes are read by the agent, not listed as sources of their own.
+  expect(s.sources.map((x) => x.source)).toEqual(["github", "local_repos", "agent"]);
+  expect(lane.getSettings().last_sync_at).toBe(NOW.toISOString());
+  expect(events.at(-1)!.running).toBe(false);
+});
+
+test("fast only: agent skipped; only Lane's own sources and the agent are listed", async () => {
+  lane.setSetting("sources", { github: false, local_repos: false, slack: true, meetings: true });
+  const c = new SyncController(deps());
+  c.start({ deep: false });
+  await c.whenDone();
+  expect(c.get().sources.map((s) => [s.source, s.state, s.detail])).toEqual([
+    ["github", "skipped", "Off in Settings"],
+    ["local_repos", "skipped", "Off in Settings"],
+    ["agent", "skipped", "Deep sync is off"],
+  ]);
+});
+
+test("agent row mentions Slack / meeting notes when they're on", () => {
+  lane.setSetting("sources", { github: false, local_repos: false, slack: true, meetings: false });
+  const c = new SyncController(deps());
+  const s = c.start({ deep: true });
+  expect(s.sources.find((x) => x.source === "agent")!.detail).toBe("Also reads Slack");
+  c.cancel();
+});
+
+test("deep pass streams the log, picks up the agent's proposals, and finishes", async () => {
+  lane.setSetting("last_sync_at", "2026-12-07T09:00:00.000Z");
+  const child = fakeChild();
+  let argv: string[] = [];
+  let cwd = "";
+  const c = new SyncController(
+    deps({
+      bins: () => ({ gh: "/x/gh", git: "/x/git", claude: "/x/claude", codex: null }),
+      spawn: (a, d) => {
+        argv = a;
+        cwd = d;
+        return child;
+      },
+    }),
+  );
+  c.start({ deep: true });
+  while (!argv.length) await Bun.sleep(2);
+  expect(argv.slice(0, 3)).toEqual(["/x/claude", "-p", "sync since 2026-12-07T09:00:00.000Z"]);
+  expect(argv).toContain("stream-json");
+  expect(cwd).toBe(require("node:os").homedir());
+  child.write(JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "Looking at Slack" }] } }));
+  lane.proposeTask({ title: "Reply to Maya", priority: "medium", reason: "Slack ask", source: { url: "https://x.slack.com/archives/C1/p1" }, confidence: "high" }, "claude-code");
+  await Bun.sleep(30);
+  expect(c.get().found.map((f) => [f.title, f.from])).toEqual([["Reply to Maya", "claude-code"]]);
+  expect(c.get().sources.find((s) => s.source === "agent")!.state).toBe("reading");
+  child.write('{"type":"result","subtype":"success","num_turns":3}');
+  child.end(0);
+  await c.whenDone();
+  const s = c.get();
+  expect(s.log).toContain("Looking at Slack");
+  expect(s.log).toContain("Finished in 3 turns");
+  expect(s.sources.find((x) => x.source === "agent")).toMatchObject({ state: "done", detail: "1 proposals" });
+  expect(s.error).toBeNull();
+  expect(lane.getSettings().last_sync_at).toBe(NOW.toISOString());
+});
+
+test("agent without the lane MCP server registered is skipped", async () => {
+  const c = new SyncController(
+    deps({
+      bins: () => ({ gh: null, git: null, claude: "/x/claude", codex: null }),
+      run: async (cmd) => (cmd[1] === "mcp" ? { code: 1, stdout: "", stderr: "No MCP server named lane" } : { code: 0, stdout: "", stderr: "" }),
+      spawn: () => {
+        throw new Error("should not spawn");
+      },
+    }),
+  );
+  c.start({ deep: true });
+  await c.whenDone();
+  expect(c.get().sources.find((s) => s.source === "agent")!.detail).toContain("isn't registered");
+});
+
+test("cancel kills the child and leaves last_sync_at alone", async () => {
+  const child = fakeChild();
+  let spawned = false;
+  const c = new SyncController(
+    deps({
+      bins: () => ({ gh: null, git: null, claude: "/x/claude", codex: null }),
+      spawn: () => {
+        spawned = true;
+        return child;
+      },
+    }),
+  );
+  c.start({ deep: true });
+  while (!spawned) await Bun.sleep(2);
+  c.cancel();
+  await c.whenDone();
+  expect(child.killed).toBe(true);
+  expect(c.get()).toMatchObject({ running: false, error: "Cancelled" });
+  expect(c.get().sources.find((s) => s.source === "agent")!.detail).toBe("Cancelled");
+  expect(lane.getSettings().last_sync_at).toBeNull();
+});

@@ -1,0 +1,66 @@
+/* Light theme polish: pure white surfaces, and hairline shadows (0.5px ring + soft drop)
+   instead of 1px borders. Dark keeps its borders. Loaded after views.css. */
+
+/* Elevated surfaces: cards, rows, tiles. */
+[data-theme="light"] :is(
+  .board-card, .list-card, .card, .suggestion, .inbox-row,
+  .week-grid, .table, .composer, .agent-tile, .source-tile, .tray-add, .answer-option, .link-chip
+) {
+  border-color: transparent;
+  background: #FFFFFF;
+  box-shadow: var(--elev-1);
+}
+[data-theme="light"] :is(.board-card, .list-card, .answer-option, .link-chip, .source-tile):hover {
+  background: #FFFFFF;
+  border-color: transparent;
+  box-shadow: var(--elev-hover);
+}
+[data-theme="light"] .inbox-row:is(:hover, .selected) { background: #FFFFFF; border-color: transparent; box-shadow: var(--elev-hover); }
+[data-theme="light"] .board-col { border-color: transparent; background: #F7F7F7; }
+
+/* Floating layers. */
+[data-theme="light"] :is(.menu, .modal, .toast, .bulkbar, .sb-status-tip) { border-color: transparent; box-shadow: var(--shadow-menu); }
+[data-theme="light"] .modal { box-shadow: var(--shadow-modal); }
+
+/* Controls: white, hairline edge. */
+[data-theme="light"] :is(.btn-secondary, .btn-agent, .btn-danger, .sb-sync) {
+  background: #FFFFFF;
+  border-color: transparent;
+  box-shadow: var(--elev-1);
+}
+[data-theme="light"] :is(.btn-secondary, .btn-agent, .sb-sync):hover { background: #FAFAFA; filter: none; box-shadow: var(--elev-hover); }
+[data-theme="light"] .btn-primary:disabled { background: var(--surface-2); border-color: transparent; box-shadow: var(--hairline); }
+[data-theme="light"] .btn-primary { box-shadow: none; }
+[data-theme="light"] :is(.input, .select, .answer-input) { background: #FFFFFF; border-color: transparent; box-shadow: var(--hairline), inset 0 1px 1px rgba(0, 0, 0, .02); }
+[data-theme="light"] :is(.input, .select, .answer-input, .composer, .tray-add):is(:focus, :focus-within) { border-color: transparent; box-shadow: 0 0 0 1px var(--brand-solid), var(--focus-ring); }
+[data-theme="light"] .segmented { border-color: transparent; background: #F0F0F0; box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .06); }
+[data-theme="light"] .segmented button.active { background: #FFFFFF; box-shadow: var(--elev-1); }
+[data-theme="light"] :is(.chip, .chip-agent) { border-color: transparent; box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .08); }
+[data-theme="light"] .kbd { border-color: transparent; box-shadow: var(--hairline); background: #FFFFFF; }
+[data-theme="light"] .empty-icon { border-color: transparent; background: #FFFFFF; box-shadow: var(--elev-2); }
+[data-theme="light"] :is(.codeblock, .log, .prompt-preview) { border-color: transparent; background: #F7F7F7; box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .08); }
+
+/* Separators inside cards: a hairline, not a full border. */
+[data-theme="light"] :is(.ir-item + .ir-item, .suggestion-why) { border-top-color: rgba(0, 0, 0, .07); }
+
+/* Glass sidebar: the active item reads as a white pill. */
+[data-theme="light"] .sidebar .nav-item.active { background: #FFFFFF; box-shadow: var(--elev-1); }
+html.glass[data-theme="light"] .sidebar .nav-item.active { background: rgba(255, 255, 255, .85); }
+html.glass[data-theme="light"] .sidebar .sb-sync { background: rgba(255, 255, 255, .92); box-shadow: var(--hairline); }
+html.glass[data-theme="light"] .sidebar .sb-sync:hover { background: #FFFFFF; box-shadow: var(--elev-hover); }
+
+/* Keyboard focus (J/K) keeps a visible ring on top of the card shadow. */
+[data-theme="light"] :is(.board-card, .list-card, .inbox-row).focused { box-shadow: 0 0 0 1px var(--brand-solid), var(--elev-1); }
+
+/* Small marks: white tile on a 0.5px ring instead of a grey fill with a 1px border. */
+[data-theme="light"] .owner-agent { background: #FFFFFF; border-color: transparent; box-shadow: var(--hairline); }
+[data-theme="light"] .icon-btn:hover { background: var(--surface-2); }
+
+/* Switches: white knob on a soft grey track, like macOS. */
+[data-theme="light"] .toggle { background: #E3E3E3; box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .06); }
+[data-theme="light"] .toggle.on { background: var(--brand-solid); box-shadow: none; }
+[data-theme="light"] .toggle-knob,
+[data-theme="light"] .toggle.on .toggle-knob { background: #FFFFFF; box-shadow: 0 0 0 .5px rgba(0, 0, 0, .08), 0 1px 2px rgba(0, 0, 0, .18); }
+[data-theme="light"] .gh-owner { background: #FFFFFF; border-color: transparent; box-shadow: var(--hairline); }
+[data-theme="light"] .segmented .seg-pill { background: #FFFFFF; box-shadow: var(--elev-1); }
+[data-theme="light"] .segmented.has-pill button.active { background: transparent; box-shadow: none; }

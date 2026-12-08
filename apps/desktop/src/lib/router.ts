@@ -1,0 +1,76 @@
+import { useSyncExternalStore } from "react";
+import type { Lane } from "@lane/core/types";
+
+export type Route =
+  | { name: "inbox" }
+  | { name: "all" }
+  | { name: "board" }
+  | { name: "week" }
+  | { name: "lane"; lane: Lane }
+  | { name: "project"; key: string; view: "board" | "list" | "week" }
+  | { name: "task"; id: string; subtask: number | null }
+  | { name: "settings"; section: string | null }
+  | { name: "onboarding" }
+  | { name: "sync" }
+  | { name: "sessions" }
+  | { name: "tray" };
+
+const LANE_SET = new Set(["backlog", "in_progress", "waiting", "done_week", "done"]);
+
+export function parseHash(hash: string): Route {
+  const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
+  const [a, b, c] = parts;
+  switch (a) {
+    case "inbox":
+      return { name: "inbox" };
+    case "all":
+      return { name: "all" };
+    case "board":
+      return { name: "board" };
+    case "week":
+      return { name: "week" };
+    case "lane":
+      return b && LANE_SET.has(b) ? { name: "lane", lane: b as Lane } : { name: "all" };
+    case "project":
+      return b ? { name: "project", key: b, view: c === "list" || c === "week" ? c : "board" } : { name: "all" };
+    case "task":
+      return b ? { name: "task", id: b.toUpperCase(), subtask: c ? Number(c) || null : null } : { name: "all" };
+    case "settings":
+      return { name: "settings", section: b ?? null };
+    case "onboarding":
+      return { name: "onboarding" };
+    case "sync":
+      return { name: "sync" };
+    case "sessions":
+      return { name: "sessions" };
+    case "tray":
+      return { name: "tray" };
+    default:
+      return { name: "inbox" };
+  }
+}
+
+const subscribe = (cb: () => void) => {
+  window.addEventListener("hashchange", cb);
+  return () => window.removeEventListener("hashchange", cb);
+};
+
+export function useHash(): string {
+  return useSyncExternalStore(subscribe, () => window.location.hash);
+}
+
+export function useRoute(): Route {
+  const hash = useHash();
+  return parseHash(hash);
+}
+
+export function navigate(path: string) {
+  const h = path.startsWith("#") ? path : `#${path}`;
+  if (window.location.hash !== h) window.location.hash = h;
+}
+
+export const href = {
+  task: (id: string, subtask?: number | null) => `#/task/${id}${subtask ? `/${subtask}` : ""}`,
+  lane: (l: Lane) => `#/lane/${l}`,
+  project: (k: string, view: "board" | "list" | "week" = "board") => `#/project/${k}${view === "board" ? "" : `/${view}`}`,
+};

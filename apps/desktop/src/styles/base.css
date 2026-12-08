@@ -1,0 +1,63 @@
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; overflow: clip; }
+body {
+  background: var(--bg-app);
+  color: var(--text-body);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+input, textarea, select, button { font: inherit; color: inherit; }
+input, textarea, [contenteditable], pre, .activity-body, .detail-title, .field-value { user-select: text; -webkit-user-select: text; }
+button { cursor: default; background: none; border: 0; padding: 0; }
+a { color: inherit; text-decoration: none; cursor: default; }
+h1, h2, h3 { margin: 0; font-weight: 600; color: var(--text-1); }
+h1 { font-size: 14px; }
+h2 { font-size: 13px; }
+h3 { font-size: 13px; margin: 20px 0 8px; }
+p { margin: 0 0 12px; }
+pre { margin: 0; }
+.mono { font-family: var(--font-mono); font-size: 0.95em; }
+.muted { color: var(--text-4); }
+.small { font-size: 11px; }
+.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.nowrap { white-space: nowrap; }
+.spacer { flex: 1; }
+.row { display: flex; align-items: center; }
+.row.between { justify-content: space-between; }
+.wrap { flex-wrap: wrap; }
+.gap-6 { gap: 6px; }
+.gap-8 { gap: 8px; }
+.link { color: var(--brand-solid); cursor: pointer; }
+.link:hover { text-decoration: underline; }
+.ok-text { color: var(--success-text); }
+.err-text { color: var(--danger); }
+
+:focus { outline: none; }
+:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--r-xs); }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--border-3); border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-track { background: transparent; }
+::selection { background: var(--selection); }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+@keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@keyframes pop { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.spin { animation: spin 1s linear infinite; }
+
+/* Cursors: a hand on anything you can click, text on anything you can type in, plain arrow when disabled. */
+button:not(:disabled), a[href], [role="button"], [role="checkbox"], [role="menuitem"], [role="option"], [role="tab"], [role="switch"],
+summary, label[for], select, .toggle, .checkbox, .nav-item, .menu-item, .search-hit, .chip-select, .link-chip, .add-chip,
+.task-row, .board-card, .list-card a, .week-row, .agent-tile, .source-tile, .answer-option, .gh-suggest-btn, .sb-sync { cursor: pointer; }
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, [contenteditable="true"], .inline-edit { cursor: text; }
+button:disabled, [aria-disabled="true"], .answer-option:disabled { cursor: default; }
+.board-card[draggable="true"]:active { cursor: grabbing; }
+[data-tauri-drag-region] { cursor: default; }

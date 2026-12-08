@@ -1,0 +1,20 @@
+{
+  "name": "@lane/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./types": "./src/types.ts",
+    "./engine-api": "./src/engine-api.ts"
+  },
+  "scripts": {
+    "db:generate": "drizzle-kit generate && bun scripts/embed-migrations.ts"
+  },
+  "dependencies": {
+    "drizzle-orm": "0.45.4"
+  },
+  "devDependencies": {
+    "drizzle-kit": "0.31.11"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["bun"]
+  },
+  "include": ["core/src", "core/scripts", "mcp/src", "mcp/scripts", "prompts/src", "sync/src"]
+}
