@@ -2,9 +2,10 @@ import { APP_SLUG, BUCKETS, CONFIDENCES, CONTEXT_KINDS, LANES, LaneError, LINK_K
 import { PROMPTS, renderPrompt } from "@lane/prompts";
 import { McpServer, ResourceTemplate, type RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import pkg from "../package.json" with { type: "json" };
 import { guideMarkdown, taskMarkdown } from "./guide.ts";
 
-export const VERSION = "0.1.0";
+export const VERSION: string = pkg.version;
 
 const en = <T extends readonly [string, ...string[]]>(name: string, vals: T) => z.enum(vals, { error: () => `Invalid ${name}. Allowed: ${vals.join(", ")}` });
 
@@ -85,6 +86,16 @@ export function createServer(lane: LaneService, opts: { clientOverride?: string 
     "Find tasks by id, title, link URL (PR, Slack permalink) or context text. Call before propose_task.",
     { query: z.string(), include_done: z.boolean().optional() },
     (a) => lane.search(a.query, a.include_done ?? false),
+    { readOnlyHint: true },
+  );
+  tool(
+    "get_week_plan",
+    "What the user planned to do this week (Lane's \"This week\"): planned tasks, done ones included, plus unfinished tasks carried over from earlier weeks (carried: true). Read-only: only the user plans.",
+    {},
+    () => {
+      const { week, tasks } = lane.getPlan();
+      return { week, tasks };
+    },
     { readOnlyHint: true },
   );
   tool("get_inbox", "Open proposals and actionable tasks, grouped by bucket.", { bucket: en("bucket", BUCKETS).optional() }, (a) => lane.getInbox(a.bucket), { readOnlyHint: true });

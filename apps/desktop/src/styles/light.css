@@ -46,8 +46,9 @@
 /* Glass sidebar: the active item reads as a white pill. */
 [data-theme="light"] .sidebar .nav-item.active { background: #FFFFFF; box-shadow: var(--elev-1); }
 html.glass[data-theme="light"] .sidebar .nav-item.active { background: rgba(255, 255, 255, .85); }
-html.glass[data-theme="light"] .sidebar .sb-sync { background: rgba(255, 255, 255, .92); box-shadow: var(--hairline); }
-html.glass[data-theme="light"] .sidebar .sb-sync:hover { background: #FFFFFF; box-shadow: var(--elev-hover); }
+/* Get updates looks exactly like the selected nav row (no extra border or ring). */
+html.glass[data-theme="light"] .sidebar .sb-sync { background: rgba(255, 255, 255, .85); border-color: transparent; box-shadow: var(--elev-1); }
+html.glass[data-theme="light"] .sidebar .sb-sync:hover { background: #FFFFFF; border-color: transparent; box-shadow: var(--elev-1); }
 
 /* Keyboard focus (J/K) keeps a visible ring on top of the card shadow. */
 [data-theme="light"] :is(.board-card, .list-card, .inbox-row).focused { box-shadow: 0 0 0 1px var(--brand-solid), var(--elev-1); }
@@ -64,3 +65,6 @@ html.glass[data-theme="light"] .sidebar .sb-sync:hover { background: #FFFFFF; bo
 [data-theme="light"] .gh-owner { background: #FFFFFF; border-color: transparent; box-shadow: var(--hairline); }
 [data-theme="light"] .segmented .seg-pill { background: #FFFFFF; box-shadow: var(--elev-1); }
 [data-theme="light"] .segmented.has-pill button.active { background: transparent; box-shadow: none; }
+
+/* Project colours are saved pastels (they suit the dark theme). On white, deepen them so the dots and squares read clearly. */
+[data-theme="light"] :is(.proj-dot, .proj-square) { filter: saturate(1.35) brightness(0.8); }

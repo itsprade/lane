@@ -1,43 +1,47 @@
 /* Design tokens — BRIEF §5. Every colour in the app comes from these variables. */
 :root {
   /* surfaces */
-  --bg-app: #111214;      --bg-sidebar: #0B0C0E;
-  --surface-1: #15161A;   --surface-2: #17181B;   --surface-menu: #1A1B1F;
-  --hover: #1C1D21;       --selected: #232428;    --menu-selected: #26272C;
+  --bg-app: #0A0A0C;      --bg-sidebar: #060607;
+  --surface-1: #0F1013;   --surface-2: #121316;   --surface-menu: #151619;
+  --hover: #16171A;       --selected: #1C1D21;    --menu-selected: #202125;
   /* borders */
-  --border-1: #1E1F23;    --border-2: #232428;    --border-3: #2A2B30;  --border-menu: #2C2D33;
+  --border-1: #18191C;    --border-2: #1D1E22;    --border-3: #25262B;  --border-menu: #27282D;
   /* text */
-  --text-1: #EDEEF0;  --text-2: #C9CCD1;  --text-body: #D5D7DB;  --text-3: #9A9FA8;  --text-4: #8A8F98;
+  --text-1: #EDEEF0;  --text-2: #C9CCD1;  --text-body: #D5D7DB;  --text-3: #A3A6AD;  --text-4: #8E9199;
   /* brand */
   --brand-gradient: linear-gradient(100deg, #7FD8F5 0%, #9FA8FF 36%, #E7A6E0 70%, #FFC59E 100%);
-  --brand-solid: #9FA8FF;           /* checkboxes, focus borders, selected outlines */
+  --brand-solid: #C3AEFF;           /* checkboxes, focus borders, selected outlines (lavender) */
   --on-brand: #0B0C0E;              /* text/icons on the gradient — never white */
   --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-solid) 24%, transparent);
   /* agent UI (suggestions, agent buttons): neutral grey; the brand gradient is the only accent */
-  --agent-bg: #18191C;  --agent-border: #2A2B30;  --agent-text: #D5D7DB;
+  --agent-bg: #121316;  --agent-border: #25262B;  --agent-text: #D5D7DB;
   --selection: color-mix(in srgb, var(--brand-solid) 32%, transparent);
+  /* Pastel candy palette: raw hues. Light mode deepens them (see [data-theme="light"]). */
+  --c-peach: #FFC27A; --c-sky: #86C8FF; --c-lavender: #C3AEFF; --c-mint: #86E3B4; --c-pink: #FF9EC4; --c-coral: #FF8C8C; --c-grey: #A3A6AD;
   /* lanes */
-  --lane-backlog: #9A9FA8;  /* dashed ring */
-  --lane-progress: #E8A23A; /* half-filled ring */
-  --lane-waiting: #4EA7FC;  /* ring */
-  --lane-week: #7C86E8;     /* filled */
-  --lane-done: #4CB782;     /* filled */
+  --lane-backlog: var(--c-grey);      /* dashed ring */
+  --lane-progress: var(--c-peach);    /* half-filled ring */
+  --lane-waiting: var(--c-sky);       /* ring */
+  --lane-week: var(--c-lavender);     /* filled */
+  --lane-done: var(--c-mint);         /* filled */
+  /* sidebar places (NavIcon) */
+  --nav-inbox: var(--c-sky); --nav-all: var(--c-grey); --nav-this-week: var(--c-pink); --nav-sessions: var(--c-lavender);
   /* PR state dots */
-  --pr-open: #4CB782; --pr-draft: #8A8F98; --pr-review: #4EA7FC; --pr-changes: #F2994A; --pr-merged: #9F8CF5;
+  --pr-open: var(--c-mint); --pr-draft: #8E9199; --pr-review: var(--c-sky); --pr-changes: var(--c-peach); --pr-merged: var(--c-lavender);
   /* priority */
-  --prio-urgent: #F2994A; --prio-high: #E8A23A; --prio-medium: #9A9FA8; --prio-low: #62666D;
+  --prio-urgent: var(--c-coral); --prio-high: var(--c-peach); --prio-medium: var(--c-grey); --prio-low: #6E7078;
   /* projects (defaults; user can change) */
-  --proj-1: #B48CF2; --proj-2: #4EA7FC; --proj-3: #4CB782; --proj-4: #E8A23A;
+  --proj-1: var(--c-lavender); --proj-2: var(--c-sky); --proj-3: var(--c-mint); --proj-4: var(--c-peach);
   /* actors */
-  --av-claude: #D9A27A; --av-codex: #8FD1B5; --av-me: #AAB2F5; --av-github: #C9CCD1; --av-slack: #E0A6D8; --av-meeting: #9CCBFD;
-  /* chips "from → to" */
-  --chip-progress-bg: #33260F; --chip-progress-fg: #F0C27A;
-  --chip-waiting-bg: #15273A;  --chip-waiting-fg: #9CCBFD;
-  --chip-week-bg: #22243F;     --chip-week-fg: #BDC2F8;
-  --chip-new-bg: #15301F;      --chip-new-fg: #7FD3A4;
+  --av-claude: #FFB38A; --av-codex: var(--c-mint); --av-me: var(--c-lavender); --av-github: #C9CCD1; --av-slack: var(--c-pink); --av-meeting: var(--c-sky);
+  /* chips "from → to": a soft tint of the hue with a lighter ink */
+  --chip-progress-bg: color-mix(in oklab, var(--c-peach) 16%, var(--bg-app));    --chip-progress-fg: color-mix(in oklab, var(--c-peach) 75%, white);
+  --chip-waiting-bg: color-mix(in oklab, var(--c-sky) 16%, var(--bg-app));       --chip-waiting-fg: color-mix(in oklab, var(--c-sky) 75%, white);
+  --chip-week-bg: color-mix(in oklab, var(--c-lavender) 16%, var(--bg-app));     --chip-week-fg: color-mix(in oklab, var(--c-lavender) 75%, white);
+  --chip-new-bg: color-mix(in oklab, var(--c-mint) 16%, var(--bg-app));          --chip-new-fg: color-mix(in oklab, var(--c-mint) 75%, white);
   /* status banners */
-  --working-bg: #1B1A16; --working-border: #3A2F1A; --working-text: #F0C27A;
-  --success-bg: #15301F; --success-border: #1F4A2F; --success-text: #7FD3A4;
+  --working-bg: color-mix(in oklab, var(--c-peach) 8%, var(--bg-app)); --working-border: color-mix(in oklab, var(--c-peach) 24%, var(--bg-app)); --working-text: var(--chip-progress-fg);
+  --success-bg: color-mix(in oklab, var(--c-mint) 12%, var(--bg-app)); --success-border: color-mix(in oklab, var(--c-mint) 26%, var(--bg-app)); --success-text: var(--chip-new-fg);
 }
 
 /* Non-colour tokens */
@@ -47,7 +51,7 @@
   --r-xs: 5px; --r-sm: 6px; --r-md: 8px; --r-lg: 10px; --r-xl: 12px;
   --shadow-menu: 0 16px 40px rgba(0, 0, 0, .5);
   --shadow-modal: 0 24px 64px rgba(0, 0, 0, .5);
-  --danger: #EB5757;
+  --danger: #FF7A7A;
   --sidebar-w: 228px;
   --header-h: 52px;
   --titlebar-h: 38px;
@@ -56,22 +60,26 @@
 /* Light theme: Settings → Appearance (lib/theme.ts sets data-theme on <html>). */
 [data-theme="light"] {
   /* Pure white for content and cards; neutral (no blue cast) greys around them. */
-  --bg-app: #FFFFFF;      --bg-sidebar: #F4F4F4;
+  --bg-app: #FFFFFF;      --bg-sidebar: #F9F9F9;
   --surface-1: #FFFFFF;   --surface-2: #F6F6F6;   --surface-menu: #FFFFFF;
   --hover: #F3F3F3;       --selected: #EDEDED;    --menu-selected: #F0F0F0;
-  --border-1: #EFEFEF;    --border-2: #E8E8E8;    --border-3: #DEDEDE;  --border-menu: #E6E6E6;
-  --text-1: #111111;  --text-2: #303030;  --text-body: #262626;  --text-3: #666666;  --text-4: #8C8C8C;
-  --brand-solid: #5E6AD2;
+  --border-1: #ECECEC;    --border-2: #E3E3E3;    --border-3: #D4D4D4;  --border-menu: #E0E0E0;
+  --text-1: #0D0D0D;  --text-2: #2A2A2A;  --text-body: #222222;  --text-3: #5C5C5C;  --text-4: #737373;
+  --brand-solid: #7A62D9;
   --on-brand: #0B0C0E;
+  /* Same pastel hues, deepened to at least 4.5:1 on white (readable as text, clear as icons). */
+  --c-peach: #AD651F; --c-sky: #267ABE; --c-lavender: #7A62D9; --c-mint: #27865A; --c-pink: #D63675; --c-coral: #DB3835; --c-grey: #767676;
+  --danger: #D73D3D;
   --agent-bg: #F6F6F6;  --agent-border: #E6E6E6;  --agent-text: #303030;
-  --lane-backlog: #8C8C8C; --prio-medium: #8C8C8C; --prio-low: #B8B8B8;
-  --av-claude: #B5703F; --av-codex: #2F8F67; --av-me: #5E6AD2; --av-github: #4D4D4D; --av-slack: #A8479C; --av-meeting: #2F78C4;
-  --chip-progress-bg: #FCEFD9; --chip-progress-fg: #8A5A0E;
-  --chip-waiting-bg: #E1EFFE;  --chip-waiting-fg: #1D5C99;
-  --chip-week-bg: #E9EAFC;     --chip-week-fg: #3E47A8;
-  --chip-new-bg: #E2F5EA;      --chip-new-fg: #1F7A47;
-  --working-bg: #FFF8EC; --working-border: #F3DDB4; --working-text: #8A5A0E;
-  --success-bg: #E2F5EA; --success-border: #BFE6CF; --success-text: #1F7A47;
+  --prio-low: #949494; --pr-draft: #767676;
+  --av-claude: #A6673A; --av-github: #4D4D4D;
+  /* chips and banners: pale tint of the pastel, deep ink */
+  --chip-progress-bg: color-mix(in oklab, #FFC27A 26%, white); --chip-progress-fg: color-mix(in oklab, var(--c-peach) 70%, black);
+  --chip-waiting-bg: color-mix(in oklab, #86C8FF 24%, white);  --chip-waiting-fg: color-mix(in oklab, var(--c-sky) 70%, black);
+  --chip-week-bg: color-mix(in oklab, #C3AEFF 26%, white);     --chip-week-fg: color-mix(in oklab, var(--c-lavender) 72%, black);
+  --chip-new-bg: color-mix(in oklab, #86E3B4 26%, white);      --chip-new-fg: color-mix(in oklab, var(--c-mint) 70%, black);
+  --working-bg: color-mix(in oklab, #FFC27A 12%, white); --working-border: color-mix(in oklab, #FFC27A 40%, white); --working-text: var(--chip-progress-fg);
+  --success-bg: color-mix(in oklab, #86E3B4 14%, white); --success-border: color-mix(in oklab, #86E3B4 42%, white); --success-text: var(--chip-new-fg);
   /* Hairline edges: a 0.5px ring plus a soft drop instead of a 1px border. */
   --hairline: 0 0 0 .5px rgba(0, 0, 0, .18);
   --elev-1: 0 0 0 .5px rgba(0, 0, 0, .16), 0 .5px 0 rgba(0, 0, 0, .04);

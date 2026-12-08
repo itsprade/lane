@@ -291,3 +291,31 @@ describe("agent sessions", () => {
     expect(lane.lastResumableSession(t.id, "codex", null)).toBeNull();
   });
 });
+
+describe("this week", () => {
+  test("plan, carry over unfinished work, count it, and undo", () => {
+    let clock = new Date(2026, 11, 8, 10); // Tue 8 Dec 2026
+    const lane = new LaneService(openDb(":memory:"), { now: () => clock });
+    const a = lane.createTask({ title: "Ship build" });
+    const b = lane.createTask({ title: "Fix sheet" });
+    const c = lane.createTask({ title: "Write notes" });
+    expect(lane.weekKey()).toBe("2026-12-07");
+    const before = lane.planTasks([a.id, b.id]);
+    expect(before).toEqual({ [a.id]: null, [b.id]: null });
+    expect(lane.counts().this_week).toBe(2);
+    lane.moveTask(b.id, "done_week");
+    let plan = lane.getPlan();
+    expect(plan.tasks.map((t) => t.id)).toEqual([a.id, b.id]); // done stays, to show progress
+    expect(plan.candidates.map((t) => t.id)).toEqual([c.id]);
+    expect(lane.counts().this_week).toBe(1);
+    // Next week: the unfinished one carries over, the done one drops off.
+    clock = new Date(2026, 11, 15, 10);
+    plan = lane.getPlan();
+    expect(plan.tasks.map((t) => [t.id, t.carried])).toEqual([[a.id, true]]);
+    lane.planTasks([a.id]);
+    expect(lane.getPlan().tasks[0]!.carried).toBe(false);
+    lane.planTasks([a.id], null);
+    expect(lane.plannedIds()).toEqual([]);
+    expect(() => lane.planTasks([a.id], "next week")).toThrow();
+  });
+});

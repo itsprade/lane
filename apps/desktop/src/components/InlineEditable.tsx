@@ -1,3 +1,4 @@
+import { KeyHint } from "./ui";
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 type Props = {
@@ -106,7 +107,12 @@ export function InlineEditable({ value, onSave, placeholder, multiline, classNam
   return (
     <div className="inline-wrap">
       {multiline ? <textarea rows={1} {...common} /> : <input {...common} />}
-      {hint && <div className="inline-hint">↵ save · esc cancel</div>}
+      {hint && (
+        <div className="inline-hint key-hints">
+          <KeyHint keys="↵">save</KeyHint>
+          <KeyHint keys="esc">cancel</KeyHint>
+        </div>
+      )}
     </div>
   );
 }

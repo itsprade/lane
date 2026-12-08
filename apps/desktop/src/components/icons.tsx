@@ -115,3 +115,55 @@ export function LaneMark({ size = 20 }: { size?: number }) {
     </span>
   );
 }
+
+export type NavKind = "inbox" | "all" | "this_week" | "sessions";
+
+/**
+ * Sidebar places, drawn in the same language as StatusIcon: 14px grid, 1.5 strokes, one colour each,
+ * solid shapes with see-through cut-outs (masks, so they stay clean on the glass sidebar).
+ */
+export function NavIcon({ kind, size = 14 }: { kind: NavKind; size?: number }) {
+  const c = `var(--nav-${kind.replace("_", "-")})`;
+  const id = useId();
+  const cut = { fill: "none", stroke: "#000", strokeLinecap: "round", strokeLinejoin: "round" } as const;
+  return (
+    <svg width={size} height={size} viewBox="0 0 14 14" role="img" aria-hidden style={{ flex: "none" }}>
+      {kind === "inbox" && (
+        <>
+          <mask id={id}>
+            <rect x="1" y="2" width="12" height="10" rx="2.75" fill="#fff" />
+            <path d="M1.75 7.6h2.6l.9 1.5h3.5l.9-1.5h2.6" strokeWidth="1.3" {...cut} />
+          </mask>
+          <rect x="1" y="2" width="12" height="10" rx="2.75" fill={c} mask={`url(#${id})`} />
+        </>
+      )}
+      {kind === "all" && (
+        <>
+          <mask id={id}>
+            <rect width="14" height="14" fill="#fff" />
+            <rect x="0.4" y="3.6" width="10.6" height="10.6" rx="3" fill="#000" />
+          </mask>
+          <rect x="4.6" y="1.4" width="8" height="8" rx="2.2" fill="none" stroke={c} strokeWidth="1.5" mask={`url(#${id})`} />
+          <rect x="1.4" y="4.6" width="8.6" height="8.6" rx="2.3" fill={c} />
+        </>
+      )}
+      {kind === "this_week" && (
+        <>
+          <mask id={id}>
+            <rect x="1" y="2.4" width="12" height="10.6" rx="2.75" fill="#fff" />
+            <path d="M0 5.9h14" stroke="#000" strokeWidth="1.2" />
+          </mask>
+          <rect x="1" y="2.4" width="12" height="10.6" rx="2.75" fill={c} mask={`url(#${id})`} />
+          <path d="M4.4 1v2.4M9.6 1v2.4" stroke={c} strokeWidth="1.5" strokeLinecap="round" />
+        </>
+      )}
+      {kind === "sessions" && (
+        <>
+          <rect x="1.25" y="1.75" width="11.5" height="10.5" rx="2.75" fill="none" stroke={c} strokeWidth="1.5" />
+          <path d="m4.2 5.3 1.9 1.7-1.9 1.7" fill="none" stroke={c} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M7.6 8.8h2.3" stroke={c} strokeWidth="1.5" strokeLinecap="round" />
+        </>
+      )}
+    </svg>
+  );
+}

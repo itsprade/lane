@@ -16,12 +16,20 @@ export async function openSession(s: Session) {
   }
 }
 
-export function SessionItem({ s, task }: { s: Session; task?: { id: string; title: string } }) {
+export function SessionItem({ s, task, compact = false }: { s: Session; task?: { id: string; title: string }; compact?: boolean }) {
   const [busy, setBusy] = useState(false);
+  const [more, setMore] = useState(false);
   const canOpen = s.agent === "claude-code" || s.agent === "codex";
+  const long = (s.summary?.length ?? 0) > (compact ? 140 : 260);
+  const open = async () => {
+    setBusy(true);
+    await openSession(s);
+    setBusy(false);
+  };
+  const title = s.session_ref ? "Reopen this conversation" : "Open (pick the session from the list)";
   return (
-    <div className="session-row">
-      <Avatar actor={s.agent} size={18} />
+    <div className={`session-row ${compact ? "compact" : ""}`}>
+      <Avatar actor={s.agent} size={compact ? 16 : 18} />
       <div className="session-main">
         {task && (
           <a className="session-task" href={`#/task/${task.id}`}>
@@ -29,32 +37,37 @@ export function SessionItem({ s, task }: { s: Session; task?: { id: string; titl
           </a>
         )}
         <div className="session-meta">
-          <span>{agentLabel(s.agent)}</span>
-          <span className="session-kind">{s.kind === "enrich" ? "Enrich" : "Hand-off"}</span>
-          <span className={`muted small ${s.ended_at ? "" : "session-live"}`}>{s.ended_at ? `finished ${timeAgo(s.ended_at)}` : `working · ${timeAgo(s.last_call_at)}`}</span>
+          <span className="session-agent">{agentLabel(s.agent)}</span>
+          <span className="session-dim">{s.kind === "enrich" ? "Enrich" : "Hand-off"}</span>
+          <span className={s.ended_at ? "session-dim" : "session-live"}>{s.ended_at ? timeAgo(s.ended_at) : `working · ${timeAgo(s.last_call_at)}`}</span>
         </div>
-        {s.summary && <div className="small session-summary">{s.summary}</div>}
       </div>
-      {canOpen && (
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={busy}
-          icon={<SquareArrowOutUpRight size={12} />}
-          title={s.session_ref ? "Reopen this conversation in Terminal" : "Open in Terminal (pick the session from the list)"}
-          onClick={async () => {
-            setBusy(true);
-            await openSession(s);
-            setBusy(false);
-          }}
-        >
-          Open
-        </Button>
-      )}
-      {!s.ended_at && (
-        <IconButton label="Mark stopped" onClick={() => void call("closeSession", s.id).catch(toastError)}>
-          <Square size={12} />
-        </IconButton>
+      <div className="session-actions">
+        {canOpen &&
+          (compact ? (
+            <IconButton label={title} disabled={busy} onClick={() => void open()}>
+              <SquareArrowOutUpRight size={13} />
+            </IconButton>
+          ) : (
+            <Button size="sm" variant="secondary" disabled={busy} icon={<SquareArrowOutUpRight size={12} />} title={title} onClick={() => void open()}>
+              Open
+            </Button>
+          ))}
+        {!s.ended_at && (
+          <IconButton label="Mark stopped" onClick={() => void call("closeSession", s.id).catch(toastError)}>
+            <Square size={12} />
+          </IconButton>
+        )}
+      </div>
+      {s.summary && (
+        <div className="session-summary">
+          <div className={long && !more ? "clamped" : undefined}>{s.summary}</div>
+          {long && (
+            <button type="button" className="session-more" onClick={() => setMore((m) => !m)}>
+              {more ? "Show less" : "Show more"}
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

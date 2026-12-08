@@ -33,7 +33,7 @@ export function TaskDetailPage({ id, subtask }: { id: string; subtask: number | 
     return (
       <div className="page">
         <div className="header" data-tauri-drag-region />
-        <Empty title={`Task ${id} not found`}>
+        <Empty center title={`Task ${id} not found`}>
           <a className="link" href="#/all">
             Back to all tasks
           </a>
@@ -98,7 +98,7 @@ function TaskDetail({ task, subtask }: { task: Task; subtask: number | null }) {
         <span className="spacer" data-tauri-drag-region />
         <StatusMenu task={task} open={statusOpen} onOpenChange={setStatusOpen} />
         <EnrichButton taskId={task.id} />
-        <Button variant="primary" size="sm" icon={<Sparkle size={13} />} kbd="H" onClick={() => openHandoff(task.id)} data-testid="handoff-btn">
+        <Button variant="primary" size="sm" kbd="H" onClick={() => openHandoff(task.id)} data-testid="handoff-btn">
           Hand off to agent
         </Button>
         <Dropdown
@@ -249,8 +249,8 @@ function BackCrumb({ task }: { task: Task }) {
           ? "All tasks"
           : r.name === "board"
             ? "Board"
-            : r.name === "week"
-              ? "Week"
+            : r.name === "this_week"
+                ? "This week"
               : r.name === "lane"
                 ? LANE_LABELS[r.lane]
                 : r.name === "project"
@@ -328,7 +328,7 @@ function EnrichButton({ taskId }: { taskId: string }) {
   return (
     <Button
       size="sm"
-      icon={running ? <Spinner size={12} /> : <Sparkle size={13} />}
+      icon={running ? <Spinner size={12} /> : undefined}
       disabled={running}
       title={`Ask ${agent} to find links, context and steps for this task`}
       data-testid="enrich-btn"
@@ -343,7 +343,7 @@ function EnrichButton({ taskId }: { taskId: string }) {
         }
       }}
     >
-      {running ? "Enriching…" : "Enrich"}
+      <span className="agent-gradient-text">{running ? "Enriching…" : "Enrich"}</span>
     </Button>
   );
 }

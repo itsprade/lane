@@ -12,6 +12,7 @@
     "typecheck": "tsc -p packages/tsconfig.json && tsc -p apps/desktop/tsconfig.json",
     "docs": "bun packages/mcp/scripts/gen-docs.ts",
     "test": "bun test packages",
+    "version": "bun scripts/version.ts",
     "inspect": "bunx @modelcontextprotocol/inspector bun packages/mcp/src/main.ts"
   },
   "devDependencies": {

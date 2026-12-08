@@ -37,6 +37,7 @@ A task's project is the repo it changes; otherwise the project named by the sour
 
 ## Lanes
 \`backlog\` → \`in_progress\` (the user keeps ≤ 3 here) → \`waiting\` (on review or a person: set \`waiting_on\`) → \`done_week\` (merged/finished this week) → \`done\` (archived automatically each Monday).
+This week: the user plans what they mean to do this week in Lane. \`get_week_plan\` lists it (unfinished tasks from earlier weeks come back with \`carried: true\`). Prefer planned tasks when choosing what to work on or what to raise, and don't plan or unplan tasks yourself.
 PR events: review requested → \`waiting\` (waiting_on = reviewer) · changes requested → \`in_progress\` · merged → \`done_week\`.
 
 ## Links

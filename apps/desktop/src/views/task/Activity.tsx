@@ -181,7 +181,6 @@ export type ComposerHandle = { focus: () => void };
 export const Composer = forwardRef<ComposerHandle, { taskId: string; subtaskId?: number | null; placeholder?: string }>(function Composer({ taskId, subtaskId, placeholder }, ref) {
   const [body, setBody] = useState("");
   const [ask, setAsk] = useState(false);
-  const [kind, setKind] = useState<ContextKind>("comment");
   const [expanded, setExpanded] = useState(false);
   const ta = useRef<HTMLTextAreaElement>(null);
   const qc = useQueryClient();
@@ -192,10 +191,9 @@ export const Composer = forwardRef<ComposerHandle, { taskId: string; subtaskId?:
     if (!b) return;
     setBody("");
     try {
-      const t = await call<Task>("addContext", taskId, { kind, body: b, ask_agent: ask, ...(subtaskId ? { subtask_id: subtaskId } : {}) });
+      const t = await call<Task>("addContext", taskId, { kind: "comment", body: b, ask_agent: ask, ...(subtaskId ? { subtask_id: subtaskId } : {}) });
       qc.setQueryData(["task", taskId], t);
       setAsk(false);
-      setKind("comment");
       setExpanded(false);
       ta.current?.blur();
     } catch (e) {
@@ -229,19 +227,12 @@ export const Composer = forwardRef<ComposerHandle, { taskId: string; subtaskId?:
         }}
       />
       {(expanded || body) && (
-        <div className="composer-foot" onMouseDown={(e) => e.target !== e.currentTarget && (e.target as HTMLElement).tagName !== "SELECT" && e.preventDefault()}>
+        <div className="composer-foot" onMouseDown={(e) => e.target !== e.currentTarget && e.preventDefault()}>
           <label className="check-label">
             <Checkbox checked={ask} onChange={setAsk} label="Ask the agent to act on this" />
-            <Sparkle size={11} color="var(--agent-text)" />
-            Ask the agent to act on this
+            <span className="agent-gradient-text ask-agent-text">Ask the agent to act on this</span>
           </label>
           <span className="spacer" />
-          <select className="select select-sm" value={kind} onChange={(e) => setKind(e.target.value as ContextKind)} aria-label="Kind">
-            <option value="comment">Comment</option>
-            <option value="decision">Decision</option>
-            <option value="note">Note</option>
-            <option value="left_off">Left off</option>
-          </select>
           <Button size="sm" variant="primary" kbd={`${MOD}↵`} disabled={!body.trim()} onClick={() => void send()}>
             Comment
           </Button>

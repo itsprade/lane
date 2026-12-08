@@ -1,4 +1,5 @@
 import { initNavMemory } from "./lib/nav-memory";
+import { initScrollbars } from "./lib/scrollbars";
 import "@fontsource/inter/400.css";
 import "@fontsource/inter/500.css";
 import "@fontsource/inter/600.css";
@@ -18,6 +19,7 @@ import { queryClient, wireEngineEvents } from "./lib/query-client";
 import { initTheme } from "./lib/theme";
 
 initTheme();
+initScrollbars();
 initNavMemory();
 
 wireEngineEvents();

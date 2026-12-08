@@ -90,7 +90,19 @@ bun run inspect
 
 ## Release
 
-Push a `v*` tag. `.github/workflows/release.yml` builds the sidecar and the app for Apple silicon and Intel, signs, notarises and drafts a GitHub release with updater artifacts. Secrets it needs are listed at the top of the workflow. Update `packaging/homebrew/lane.rb` with the new version and checksums.
+```bash
+bun run version 0.1.0-beta.2
+```
+
+```bash
+git commit -am "Release v0.1.0-beta.2" && git tag v0.1.0-beta.2 && git push origin main v0.1.0-beta.2
+```
+
+The tag starts `.github/workflows/release.yml`. It builds the sidecar and the app for Apple silicon and Intel, and drafts a GitHub release with both DMGs. Tags with a suffix (`-beta.n`, `-rc.n`) are marked pre-release. Review the draft on GitHub and publish it.
+
+`src-tauri/Entitlements.plist` grants JIT and writable executable memory because the `lane-mcp` sidecar is a `bun build --compile` binary, and JavaScriptCore crashes without them under the hardened runtime. Keep that file free of XML comments: `codesign` rejects them.
+
+Without Apple secrets the app is ad-hoc signed and testers must right-click > Open the first time. Add the secrets listed at the top of the workflow to sign with a Developer ID and notarise. For stable releases, update `packaging/homebrew/lane.rb` with the new version and checksums.
 
 ## License
 

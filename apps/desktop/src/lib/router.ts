@@ -5,14 +5,14 @@ export type Route =
   | { name: "inbox" }
   | { name: "all" }
   | { name: "board" }
-  | { name: "week" }
   | { name: "lane"; lane: Lane }
-  | { name: "project"; key: string; view: "board" | "list" | "week" }
+  | { name: "project"; key: string; view: "list" | "board" }
   | { name: "task"; id: string; subtask: number | null }
   | { name: "settings"; section: string | null }
   | { name: "onboarding" }
   | { name: "sync" }
   | { name: "sessions" }
+  | { name: "this_week" }
   | { name: "tray" };
 
 const LANE_SET = new Set(["backlog", "in_progress", "waiting", "done_week", "done"]);
@@ -28,11 +28,11 @@ export function parseHash(hash: string): Route {
     case "board":
       return { name: "board" };
     case "week":
-      return { name: "week" };
+      return { name: "all" }; // the Week view was removed
     case "lane":
       return b && LANE_SET.has(b) ? { name: "lane", lane: b as Lane } : { name: "all" };
     case "project":
-      return b ? { name: "project", key: b, view: c === "list" || c === "week" ? c : "board" } : { name: "all" };
+      return b ? { name: "project", key: b, view: c === "board" ? "board" : "list" } : { name: "all" };
     case "task":
       return b ? { name: "task", id: b.toUpperCase(), subtask: c ? Number(c) || null : null } : { name: "all" };
     case "settings":
@@ -43,6 +43,8 @@ export function parseHash(hash: string): Route {
       return { name: "sync" };
     case "sessions":
       return { name: "sessions" };
+    case "this-week":
+      return { name: "this_week" };
     case "tray":
       return { name: "tray" };
     default:
@@ -72,5 +74,5 @@ export function navigate(path: string) {
 export const href = {
   task: (id: string, subtask?: number | null) => `#/task/${id}${subtask ? `/${subtask}` : ""}`,
   lane: (l: Lane) => `#/lane/${l}`,
-  project: (k: string, view: "board" | "list" | "week" = "board") => `#/project/${k}${view === "board" ? "" : `/${view}`}`,
+  project: (k: string, view: "list" | "board" = "list") => `#/project/${k}${view === "board" ? "/board" : ""}`,
 };

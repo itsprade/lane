@@ -28,7 +28,9 @@ test("inline title edit survives reload", async ({ page, request }) => {
   await page.getByTestId("task-title").click();
   const input = page.getByTestId("task-title-input");
   await expect(input).toBeFocused();
-  await expect(page.getByText("↵ save · esc cancel")).toBeVisible();
+  // The hint shows keycaps: [Return] save · [esc] cancel.
+  await expect(page.locator(".inline-hint").getByLabel("Return")).toBeVisible();
+  await expect(page.locator(".inline-hint")).toContainText("cancel");
   await input.fill("Renamed inline");
   await input.press("Enter");
   await expect(page.getByTestId("task-title")).toHaveText("Renamed inline");
@@ -69,4 +71,87 @@ test("inbox: bulk approve, then undo", async ({ page, request }) => {
   await expect(rows).toHaveCount(2);
   await expect.poll(async () => (await engine<Task>(request, "getTask", a.id)).priority).toBe("low");
   expect((await engine<Task>(request, "getTask", b.id)).priority).toBe("medium");
+});
+
+test("board: drag a card into another lane, then reorder it", async ({ page, request }) => {
+  const t = await engine<Task>(request, "createTask", { title: "Drag me to in progress" });
+  const other = await engine<Task>(request, "createTask", { title: "Already in progress" });
+  await engine(request, "moveTask", other.id, "in_progress", "me");
+  await page.goto("/#/board");
+
+  const card = page.locator(`.board-card[data-task-id="${t.id}"]`);
+  const lane = page.locator('.board-col[data-lane="in_progress"]');
+  const from = (await card.boundingBox())!;
+  const to = (await lane.locator(".board-col-body").boundingBox())!;
+  await page.mouse.move(from.x + 20, from.y + 15);
+  await page.mouse.down();
+  // Below the existing card: lands second.
+  for (let i = 1; i <= 10; i++) await page.mouse.move(from.x + 20 + ((to.x + 40 - from.x - 20) * i) / 10, from.y + 15 + ((to.y + to.height - 40 - from.y - 15) * i) / 10);
+  await expect(page.locator(".drag-ghost")).toBeVisible();
+  await expect(lane.locator(".board-slot")).toBeVisible();
+  // Watch every frame for a second after the drop: the card must stay where it was dropped.
+  const watch = page.evaluate(
+    (id) =>
+      new Promise<string[]>((done) => {
+        const seen = new Set<string>();
+        const end = performance.now() + 1000;
+        const tick = () => {
+          const el = document.querySelector(`.board .board-card[data-task-id="${id}"]`) as HTMLElement | null;
+          if (el) {
+            const col = el.closest(".board-col") as HTMLElement;
+            seen.add(`${col.dataset.lane}:${[...col.querySelectorAll(".board-card")].indexOf(el)}`);
+          }
+          if (performance.now() < end) requestAnimationFrame(tick);
+          else done([...seen]);
+        };
+        requestAnimationFrame(tick);
+      }),
+    t.id,
+  );
+  await page.mouse.up();
+  expect(await watch).toEqual(["in_progress:1"]);
+
+  await expect(page.locator(".drag-ghost")).toBeHidden();
+  await expect(lane.locator(`.board-card[data-task-id="${t.id}"]`)).toBeVisible();
+  await expect(page).toHaveURL(/#\/board$/); // the drop did not open the task
+  await expect.poll(async () => (await engine<{ lane: string }>(request, "getTask", t.id)).lane).toBe("in_progress");
+  const ids = () => lane.locator(".board-card").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.taskId));
+  await expect.poll(ids).toEqual([other.id, t.id]);
+
+  // Now drag it above the other card.
+  const c2 = (await lane.locator(`.board-card[data-task-id="${t.id}"]`).boundingBox())!;
+  const top = (await lane.locator(`.board-card[data-task-id="${other.id}"]`).boundingBox())!;
+  await page.mouse.move(c2.x + 20, c2.y + 15);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i++) await page.mouse.move(c2.x + 20, c2.y + 15 + ((top.y + 4 - c2.y - 15) * i) / 8);
+  await page.mouse.up();
+  await expect.poll(ids).toEqual([t.id, other.id]);
+  await page.reload();
+  await expect.poll(ids).toEqual([t.id, other.id]);
+});
+
+test("board: dropping on This week plans a task; back to Backlog unplans it", async ({ page, request }) => {
+  const t = await engine<Task>(request, "createTask", { title: "Plan me by dragging" });
+  await page.goto("/#/board");
+  const drag = async (toLane: string) => {
+    const from = (await page.locator(`.board-card[data-task-id="${t.id}"]`).boundingBox())!;
+    const to = (await page.locator(`.board-col[data-lane="${toLane}"] .board-col-body`).boundingBox())!;
+    await page.mouse.move(from.x + 20, from.y + 15);
+    await page.mouse.down();
+    for (let i = 1; i <= 10; i++) await page.mouse.move(from.x + 20 + ((to.x + 40 - from.x - 20) * i) / 10, from.y + 15 + ((to.y + 30 - from.y - 15) * i) / 10);
+    await page.mouse.up();
+  };
+  const planned = async () => (await engine<string[]>(request, "plannedIds")).includes(t.id);
+
+  await drag("this_week");
+  await expect(page.locator(`.board-col[data-lane="this_week"] .board-card[data-task-id="${t.id}"]`)).toBeVisible();
+  await expect.poll(planned).toBe(true);
+  expect((await engine<{ lane: string }>(request, "getTask", t.id)).lane).toBe("backlog");
+
+  await page.reload();
+  await expect(page.locator(`.board-col[data-lane="this_week"] .board-card[data-task-id="${t.id}"]`)).toBeVisible();
+
+  await drag("backlog");
+  await expect(page.locator(`.board-col[data-lane="backlog"] .board-card[data-task-id="${t.id}"]`)).toBeVisible();
+  await expect.poll(planned).toBe(false);
 });

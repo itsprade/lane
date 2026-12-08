@@ -1,6 +1,7 @@
 // Agent sessions: every hand-off and Enrich run, newest first, each one reopenable.
 import type { SessionRow } from "@lane/core/types";
 import { SquareTerminal } from "lucide-react";
+import { NavIcon } from "../components/icons";
 import { useQuery } from "@tanstack/react-query";
 import { SessionItem } from "../components/SessionRow";
 import { Empty, Spinner } from "../components/ui";
@@ -16,12 +17,12 @@ export function SessionsPage() {
   const done = rows.filter((s) => s.ended_at);
   return (
     <div className="page">
-      <Header title="Agent sessions" icon={<SquareTerminal size={16} strokeWidth={1.5} />} showFilter={false} />
+      <Header title="Agent sessions" icon={<NavIcon kind="sessions" size={16} />} showFilter={false} />
       <div className="page-body">
         <div className="sessions">
           {q.isLoading && <Spinner />}
           {q.data && rows.length === 0 && (
-            <Empty title="No agent sessions yet" icon={<SquareTerminal size={22} />}>
+            <Empty center title="No agent sessions yet" icon={<SquareTerminal size={22} />}>
               Hand off a task or press Enrich, and the run shows up here so you can reopen it.
             </Empty>
           )}

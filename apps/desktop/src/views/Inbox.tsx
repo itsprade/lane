@@ -1,11 +1,11 @@
 // Inbox (Flow-03): buckets, multi-select, bulk approve, 30 s undo.
 import type { Bucket, InboxItem, Project, Proposal } from "@lane/core/types";
-import { Check, ChevronDown, Inbox as InboxIcon, X } from "lucide-react";
+import { Check, ChevronDown, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ProjectDot, Sparkle, StatusIcon } from "../components/icons";
+import { ProjectDot, Sparkle, StatusIcon, NavIcon } from "../components/icons";
 import { Dropdown, MenuList } from "../components/Menu";
 import { AnswerForm, ChangeList } from "../components/Suggestion";
-import { Avatar, Button, Checkbox, Chip, Empty, IconButton } from "../components/ui";
+import { Avatar, Button, Checkbox, Chip, IconButton } from "../components/ui";
 import { approve, dismiss, undoApply } from "../lib/actions";
 import { undoLast } from "../lib/undo";
 import { call } from "../lib/engine";
@@ -134,6 +134,7 @@ export function InboxPage() {
 
   const doApprove = async (ids: number[]) => {
     if (!ids.length) return;
+    const undoExit = await animateOut(ids);
     // Optimistic: hide approved rows right away.
     const prev = qc.getQueryData(["inbox"]);
     qc.setQueryData(["inbox"], (d: typeof q.data) =>
@@ -141,6 +142,7 @@ export function InboxPage() {
     );
     const r = await approve(ids);
     if (!r) {
+      undoExit();
       qc.setQueryData(["inbox"], prev);
       return;
     }
@@ -149,7 +151,9 @@ export function InboxPage() {
   };
 
   const doSkip = async (ids: number[]) => {
-    if (await dismiss(ids)) {
+    const undoExit = await animateOut(ids);
+    if (!(await dismiss(ids))) undoExit();
+    else {
       setSelected((s) => new Set([...s].filter((k) => !ids.includes(Number(k.slice(1))))));
       toast(`Dismissed ${plural(ids.length, "suggestion")}`, "info", { action: { label: "Undo", run: () => void undoLast() } });
     }
@@ -199,21 +203,17 @@ export function InboxPage() {
 
   return (
     <div className="page">
-      <Header title="Inbox" icon={<InboxIcon size={16} strokeWidth={1.5} />} showFilter={false} />
+      <Header title="Inbox" icon={<NavIcon kind="inbox" size={16} />} showFilter={false} />
       <div className="page-body">
-        <div className="inbox">
+        <div className={`inbox ${q.data && cards.length === 0 ? "inbox-empty" : ""}`}>
           {q.data && <Hello needs={sections.find((s) => s.bucket === "needs_input")?.groups.length ?? 0} total={cards.length} />}
-          {q.data && q.data.total === 0 && (
-            <Empty title="Inbox zero" icon={<Check size={22} />}>
-              Nothing needs you right now.
-            </Empty>
-          )}
           {sections.map((sec) => {
             const selItems = sec.groups.flatMap((g) => g.items).filter(selectable);
             const sel = selItems.filter((i) => selected.has(i.key)).length;
             return (
               <section key={sec.bucket} className="inbox-group" data-bucket={sec.bucket}>
-                <div className="inbox-group-head">
+                <div className="inbox-group-head" style={{ "--i": cards.indexOf(sec.groups[0]!) } as React.CSSProperties}>
+                  {selItems.length > 0 && (
                   <Checkbox
                     size={17}
                     checked={selItems.length > 0 && sel === selItems.length}
@@ -228,8 +228,9 @@ export function InboxPage() {
                       })
                     }
                   />
+                  )}
                   <span className="inbox-group-title">{BUCKET_LABELS[sec.bucket]}</span>
-                  <span className="nav-count">{sec.groups.length}</span>
+                  <span className="nav-count" key={sec.groups.length}>{sec.groups.length}</span>
                 </div>
                 {sec.groups.map((g) => (
                   <InboxCard
@@ -299,6 +300,47 @@ export function InboxPage() {
   );
 }
 
+/**
+ * Approve/dismiss exit: what's leaving slides right, fades, then its height folds away so the cards
+ * below glide up. A whole group leaves as one block when nothing else is left in it. Plain WAAPI on
+ * the DOM (no state), so the list update that follows is unchanged. Returns an undo for failures.
+ */
+async function animateOut(ids: number[]): Promise<() => void> {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return () => {};
+  const set = new Set(ids.map(String));
+  const allLeaving = (el: Element) => !el.querySelector(".ir-item-step") && [...el.querySelectorAll<HTMLElement>("[data-pid]")].every((x) => set.has(x.dataset.pid!));
+  const units = new Set<HTMLElement>();
+  for (const item of document.querySelectorAll<HTMLElement>(".inbox [data-pid]")) {
+    if (!set.has(item.dataset.pid!)) continue;
+    const card = item.closest<HTMLElement>(".inbox-row")!;
+    const section = card.closest<HTMLElement>(".inbox-group")!;
+    units.add(allLeaving(section) ? section : allLeaving(card) ? card : item);
+  }
+  const anims: Animation[] = [];
+  for (const el of units) {
+    const cs = getComputedStyle(el);
+    const h = el.getBoundingClientRect().height;
+    const from = { height: `${h}px`, marginTop: cs.marginTop, marginBottom: cs.marginBottom, paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom };
+    const gone = { height: "0px", marginTop: "0px", marginBottom: "0px", paddingTop: "0px", paddingBottom: "0px" };
+    el.style.overflow = "hidden";
+    anims.push(
+      el.animate(
+        [
+          { ...from, opacity: 1, transform: "none", offset: 0 },
+          { ...from, opacity: 0, transform: "translateX(24px)", offset: 0.5 },
+          { ...gone, opacity: 0, transform: "translateX(24px)", offset: 1 },
+        ],
+        { duration: 260, easing: "cubic-bezier(.23, 1, .32, 1)", fill: "forwards" },
+      ),
+    );
+  }
+  await Promise.all(anims.map((a) => a.finished.catch(() => {})));
+  return () => {
+    for (const a of anims) a.cancel();
+    for (const el of units) el.style.overflow = "";
+  };
+}
+
 function InboxCard({
   index,
   group,
@@ -328,7 +370,7 @@ function InboxCard({
   const needsProj = p0 ? needsProject(p0, projects) : false;
   return (
     <div
-      className={`inbox-row ${hasQuestion ? "is-question" : ""} ${sel > 0 ? "selected" : ""} ${focused ? "focused" : ""}`}
+      className={`inbox-row ${keys.length === 0 ? "no-select" : ""} ${hasQuestion ? "is-question" : ""} ${sel > 0 ? "selected" : ""} ${focused ? "focused" : ""}`}
       data-key={group.key}
       data-testid="inbox-row"
       style={{ "--i": index } as React.CSSProperties}
@@ -342,9 +384,7 @@ function InboxCard({
             label="Select"
             onChange={(on, e) => onToggle(keys, on, (e as React.MouseEvent).shiftKey)}
           />
-        ) : (
-          <span className="checkbox-spacer" />
-        )}
+        ) : null}
         {task || p0?.kind === "new_task" ? <Avatar actor={actor} size={20} /> : null}
         <div className="ir-title">
           {p0?.kind === "new_task" ? (
@@ -377,7 +417,7 @@ function ProposalBody({ p, projects, onApprove, onSkip }: { p: Proposal; project
   const who = actorStyle(p.source?.kind === "github" ? "github" : p.created_by).label;
   const reason = p.kind !== "question" && p.reason && p.reason !== p.question ? p.reason : null;
   return (
-    <div className={`ir-item ir-item-${p.kind}`}>
+    <div className={`ir-item ir-item-${p.kind}`} data-pid={p.id}>
       <div className="ir-item-main">
         <div className="suggestion-head">
           <span className="suggestion-who agent-gradient-text">{p.kind === "question" ? `${who} asks` : `${who} suggests`}</span>

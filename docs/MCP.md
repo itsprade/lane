@@ -43,6 +43,10 @@ Find tasks by id, title, link URL (PR, Slack permalink) or context text. Call be
 | `query` | string | yes |  |
 | `include_done` | boolean |  |  |
 
+### `get_week_plan`
+
+What the user planned to do this week (Lane's "This week"): planned tasks, done ones included, plus unfinished tasks carried over from earlier weeks (carried: true). Read-only: only the user plans.
+
 ### `get_inbox`
 
 Open proposals and actionable tasks, grouped by bucket.

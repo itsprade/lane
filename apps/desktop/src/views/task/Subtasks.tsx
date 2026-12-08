@@ -4,7 +4,7 @@ import { PanelRightOpen, Plus, Trash } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { Sparkle } from "../../components/icons";
 import { InlineEditable } from "../../components/InlineEditable";
-import { Avatar, Checkbox, IconButton, Segmented } from "../../components/ui";
+import { Avatar, Checkbox, IconButton, KeyHint, Segmented } from "../../components/ui";
 import { call } from "../../lib/engine";
 import { useUpdateSubtask } from "../../lib/queries";
 import { href, navigate } from "../../lib/router";
@@ -159,7 +159,10 @@ function NewSubtaskRow({ task, lastTopLevel }: { task: Task; lastTopLevel: numbe
           ]}
         />
       </span>
-      <span className="muted small nowrap">↵ add · ⇥ indent</span>
+      <span className="key-hints nowrap">
+        <KeyHint keys="↵">add</KeyHint>
+        <KeyHint keys="⇥">indent</KeyHint>
+      </span>
     </div>
   );
 }

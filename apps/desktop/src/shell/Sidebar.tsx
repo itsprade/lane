@@ -1,6 +1,7 @@
-import { Inbox, Layers, Plus, RefreshCw, Search, Settings, SquareTerminal } from "lucide-react";
-import { LaneMark, StatusIcon } from "../components/icons";
-import { APP_NAME, clock, LANE_LABELS, LANES, MOD } from "../lib/format";
+import { Plus, RefreshCw, Search, Settings } from "lucide-react";
+import { LaneMark, NavIcon, StatusIcon } from "../components/icons";
+import { APP_NAME, LANE_LABELS, LANES, MOD, relativeTime } from "../lib/format";
+import { useNow } from "../lib/hooks";
 import { useHealth } from "../lib/health";
 import { useCounts, useProjects, useSettings, useSyncState } from "../lib/queries";
 import { href, type Route } from "../lib/router";
@@ -26,7 +27,9 @@ export function Sidebar({ route }: { route: Route }) {
   const setup = useSetupProgress();
   const health = useHealth();
 
-  const syncLabel = sync?.running ? "Updating…" : settings?.last_sync_at ? clock(settings.last_sync_at) : "";
+  const now = useNow(30_000);
+  const syncLabel = sync?.running ? "Updating…" : relativeTime(settings?.last_sync_at, now);
+  const syncedAt = settings?.last_sync_at ? ` · last updated ${new Date(settings.last_sync_at).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" })}` : "";
 
   return (
     <nav className="sidebar" aria-label="Main">
@@ -39,19 +42,22 @@ export function Sidebar({ route }: { route: Route }) {
         </button>
       </div>
 
-      <button type="button" className={`sb-sync ${sync?.running ? "running" : ""}`} onClick={() => startUpdates()} data-testid="get-updates" title={`Get updates (${MOD}R)`}>
+      <button type="button" className={`sb-sync ${sync?.running ? "running" : ""}`} onClick={() => startUpdates()} data-testid="get-updates" title={`Get updates (${MOD}R)${syncedAt}`}>
         <RefreshCw size={14} strokeWidth={1.5} className={sync?.running ? "spin" : ""} />
         <span className="sb-sync-label">Get updates</span>
         <span className="sb-sync-meta">{syncLabel}</span>
       </button>
 
       <div className="sb-group">
-        <NavItem to="#/inbox" testId="nav-inbox" active={route.name === "inbox"} icon={<Inbox size={15} strokeWidth={1.5} />} label="Inbox" count={counts?.inbox} badge />
-        <NavItem to="#/all" active={route.name === "all" || route.name === "board" || route.name === "week"} icon={<Layers size={15} strokeWidth={1.5} />} label="All tasks" count={counts?.all} />
-        {LANES.map((l) => (
-          <NavItem key={l} to={href.lane(l)} testId={`nav-${l}`} active={route.name === "lane" && route.lane === l} icon={<StatusIcon lane={l} />} label={LANE_LABELS[l]} count={counts?.lanes[l]} />
-        ))}
-        <NavItem to="#/sessions" active={route.name === "sessions"} icon={<SquareTerminal size={15} strokeWidth={1.5} />} label="Agent sessions" />
+        <NavItem to="#/inbox" testId="nav-inbox" active={route.name === "inbox"} icon={<NavIcon kind="inbox" />} label="Inbox" count={counts?.inbox} badge />
+        <NavItem to="#/all" active={route.name === "all" || route.name === "board"} icon={<NavIcon kind="all" />} label="All tasks" count={counts?.all} />
+        {LANES.map((l) => [
+          l === "in_progress" && (
+            <NavItem key="this-week" to="#/this-week" testId="nav-this-week" active={route.name === "this_week"} icon={<NavIcon kind="this_week" />} label="This week" count={counts?.this_week} />
+          ),
+          <NavItem key={l} to={href.lane(l)} testId={`nav-${l}`} active={route.name === "lane" && route.lane === l} icon={<StatusIcon lane={l} />} label={LANE_LABELS[l]} count={counts?.lanes[l]} />,
+        ])}
+        <NavItem to="#/sessions" active={route.name === "sessions"} icon={<NavIcon kind="sessions" />} label="Agent sessions" />
       </div>
 
       <div className="sb-section">

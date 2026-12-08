@@ -215,3 +215,27 @@ details.advanced[open] > summary { margin-bottom: 10px; }
 .toggle:active .toggle-knob { width: 19px; }
 .toggle.on:active .toggle-knob { transform: translateX(9px); }
 .toggle:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+/* Keycaps: each key its own small cap; symbols are drawn as icons, not typed glyphs. */
+.keys { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+.key {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px;
+  border-radius: 4px; font: 500 10px/1 var(--font-ui); color: var(--text-3);
+  background: color-mix(in srgb, var(--text-1) 7%, transparent); box-shadow: inset 0 -0.5px 0 color-mix(in srgb, var(--text-1) 12%, transparent);
+}
+.key svg { display: block; }
+.btn-kbd.keys { margin-left: 2px; }
+.btn-primary .key { color: var(--on-brand); background: rgba(0, 0, 0, .10); box-shadow: none; }
+.btn-primary:disabled .key { color: var(--text-4); background: color-mix(in srgb, var(--text-1) 6%, transparent); }
+.key-hints { display: inline-flex; align-items: center; gap: 12px; font-size: 11px; color: var(--text-4); }
+.key-hint { display: inline-flex; align-items: center; gap: 5px; }
+
+/* Header view switch (List / Board): icons only, next to Filter. */
+.view-switch .segmented button { padding: 0 7px; }
+/* Header toggle (e.g. show done): same height as the view switch, lit when on. */
+.header-toggle { width: 30px; height: 30px; border-radius: var(--r-sm); color: var(--text-3); }
+.header-toggle:hover { color: var(--text-1); background: var(--hover); }
+.header-toggle.on { color: var(--lane-done); background: color-mix(in srgb, var(--lane-done) 14%, transparent); }
+/* With the pointer in a menu, only the row under it is lit (the keyboard row steps aside). */
+.menu:hover .menu-item.active:not(:hover) { background: transparent; color: var(--text-2); }
+.menu:hover .menu-item:hover:not(:disabled) { background: var(--menu-selected); color: var(--text-1); }

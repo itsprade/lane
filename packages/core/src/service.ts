@@ -38,6 +38,7 @@ import {
   taskEvents,
   tasks,
   undoLog,
+  weekPlan,
   type FieldChange,
   type NewTaskDraft,
   type NextAction,
@@ -68,7 +69,8 @@ export const WORKING_WINDOW_MS = 10 * 60_000;
 export const DRIFT_DAYS = 3;
 export const WIP_LIMIT = 3;
 
-const PROJECT_COLORS = ["#B48CF2", "#4EA7FC", "#4CB782", "#E8A23A", "#E0A6D8", "#9CCBFD", "#F2994A", "#7FD8F5"];
+/** Pastel candy: lavender, sky, mint, peach, pink, aqua, apricot, lime. */
+const PROJECT_COLORS = ["#C3AEFF", "#86C8FF", "#86E3B4", "#FFC27A", "#FF9EC4", "#8EE3E0", "#FFAE9E", "#D7E58A"];
 
 export const DEFAULT_SETTINGS: Settings = {
   trust: { lane_pr_event: "propose", new_task: "propose", priority_project_waiting: "propose", lane_other: "propose" },
@@ -1448,9 +1450,73 @@ export class LaneService {
     return { start: start.toISOString(), rows };
   }
 
+  // ───────────────────────────── this week (plan) ─────────────────────────────
+
+  /** This week's key: the local date of its Monday, YYYY-MM-DD. */
+  weekKey(d: Date = this.now()): string {
+    const m = startOfWeek(d);
+    return `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, "0")}-${String(m.getDate()).padStart(2, "0")}`;
+  }
+
+  /** Plans tasks for a week (default this one), or takes them off the plan with null. Returns the old weeks, for undo. */
+  planTasks(ids: string[], week: string | null | undefined = undefined): Record<string, string | null> {
+    const target = week === undefined ? this.weekKey() : week;
+    if (target !== null && !/^\d{4}-\d{2}-\d{2}$/.test(target)) throw new LaneError(`week must be YYYY-MM-DD, got "${target}"`);
+    const before: Record<string, string | null> = {};
+    this.tx(() => {
+      for (const raw of ids) {
+        const t = this.row(raw);
+        const cur = this.db.select().from(weekPlan).where(eq(weekPlan.task_id, t.id)).get();
+        before[t.id] = cur?.week ?? null;
+        if (target === null) this.db.delete(weekPlan).where(eq(weekPlan.task_id, t.id)).run();
+        else if (cur) this.db.update(weekPlan).set({ week: target, added_at: this.iso() }).where(eq(weekPlan.task_id, t.id)).run();
+        else this.db.insert(weekPlan).values({ task_id: t.id, week: target, added_at: this.iso() }).run();
+      }
+    });
+    return before;
+  }
+
+  /**
+   * The plan for this week: tasks planned for it (done ones included, so progress shows), plus unfinished
+   * tasks planned for an earlier week ("carried over"). `candidates` are open tasks not on the plan yet.
+   */
+  getPlan(): { week: string; tasks: (TaskSummary & { carried: boolean })[]; candidates: TaskSummary[] } {
+    const week = this.weekKey();
+    const entries = new Map(this.db.select().from(weekPlan).all().map((e) => [e.task_id, e.week]));
+    const all = this.db.select().from(tasks).all();
+    const planned = all.filter((t) => {
+      const w = entries.get(t.id);
+      if (!w || w > week) return false;
+      if (w === week) return t.lane !== "done" || t.lane_changed_at >= startOfWeek(this.now()).toISOString();
+      return t.lane !== "done" && t.lane !== "done_week";
+    });
+    const rank: Record<string, number> = { in_progress: 0, waiting: 1, backlog: 2, done_week: 3, done: 4 };
+    const prio = (p: string) => PRIORITIES.indexOf(p as Priority);
+    const byPlan = (a: TaskSummary, b: TaskSummary) => (rank[a.lane] ?? 9) - (rank[b.lane] ?? 9) || prio(a.priority) - prio(b.priority);
+    const summaries = this.summarize(planned)
+      .map((s) => ({ ...s, carried: (entries.get(s.id) ?? week) < week }))
+      .sort(byPlan);
+    const plannedIds = new Set(planned.map((t) => t.id));
+    const open = all.filter((t) => !plannedIds.has(t.id) && (t.lane === "in_progress" || t.lane === "waiting" || t.lane === "backlog"));
+    const candidates = this.summarize(open).sort(byPlan).slice(0, 40);
+    return { week, tasks: summaries, candidates };
+  }
+
+  /** Unfinished tasks on this week's plan (carried over included). */
+  plannedIds(): string[] {
+    const week = this.weekKey();
+    const open = new Set(this.db.select({ id: tasks.id }).from(tasks).where(sql`${tasks.lane} not in ('done','done_week')`).all().map((r) => r.id));
+    return this.db
+      .select()
+      .from(weekPlan)
+      .all()
+      .filter((e) => e.week <= week && open.has(e.task_id))
+      .map((e) => e.task_id);
+  }
+
   // ───────────────────────────── counts / logs ─────────────────────────────
 
-  counts(): { lanes: Record<Lane, number>; inbox: number; inbox_attention: number; all: number } {
+  counts(): { lanes: Record<Lane, number>; inbox: number; inbox_attention: number; all: number; this_week: number } {
     const lanes = Object.fromEntries(LANES.map((l) => [l, 0])) as Record<Lane, number>;
     for (const r of this.db.select({ lane: tasks.lane, n: sql<number>`count(*)` }).from(tasks).groupBy(tasks.lane).all()) lanes[r.lane] = r.n;
     const inbox = this.getInbox();
@@ -1459,7 +1525,7 @@ export class LaneService {
         .filter((b) => b.bucket === "needs_input" || b.bucket === "review")
         .flatMap((b) => b.items.map((i) => (i.type === "task" ? i.task.id : (i.proposal.task_id ?? i.key)))),
     ).size;
-    return { lanes, inbox: inbox.total, inbox_attention: attention, all: lanes.backlog + lanes.in_progress + lanes.waiting + lanes.done_week };
+    return { lanes, inbox: inbox.total, inbox_attention: attention, all: lanes.backlog + lanes.in_progress + lanes.waiting + lanes.done_week, this_week: this.plannedIds().length };
   }
 
   logCall(entry: { tool: string; client: string | null; task_id: string | null; ok: boolean; error?: string | null; ms: number }): void {

@@ -39,7 +39,6 @@ const shot = async (name: string, hash: string, before?: () => Promise<void>) =>
 await shot("01-inbox", "#/inbox");
 await shot("02-lane-in-progress", "#/lane/in_progress");
 await shot("03-board", "#/board");
-await shot("04-week", "#/week");
 await shot("05-all-tasks", "#/all");
 await shot("06-task-detail-working", `#/task/${tray}`);
 await shot("07-status-menu", `#/task/${tray}`, async () => {

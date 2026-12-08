@@ -148,6 +148,22 @@ export const proposals = sqliteTable(
   (t) => [index("proposals_status_idx").on(t.status)],
 );
 
+/**
+ * What the user plans to do each week ("This week"). One row per task; app-only, not part of the
+ * MCP task model. `week` is the local date (YYYY-MM-DD) of that week's Monday.
+ */
+export const weekPlan = sqliteTable(
+  "week_plan",
+  {
+    task_id: text("task_id")
+      .primaryKey()
+      .references(() => tasks.id, { onDelete: "cascade", onUpdate: "cascade" }),
+    week: text("week").notNull(),
+    added_at: text("added_at").notNull().default(now),
+  },
+  (t) => [index("week_plan_week_idx").on(t.week)],
+);
+
 export const sessions = sqliteTable(
   "sessions",
   {

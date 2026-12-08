@@ -1,18 +1,17 @@
 // All tasks / lane list / board / project views (Flow-04, Flow-05) and the header switch.
 import type { Lane, Proposal, TaskSummary } from "@lane/core/types";
-import { Layers } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
-import { BoardCard, describeProposal, ListCard, type Suggestion, TaskRow } from "../components/Cards";
-import { StatusIcon } from "../components/icons";
+import { useMemo, useState } from "react";
+import { describeProposal, ListCard, type Suggestion, TaskRow } from "../components/Cards";
+import { NavIcon, StatusIcon } from "../components/icons";
 import { Empty } from "../components/ui";
 import { approveWithToast } from "../lib/actions";
 import { LANE_LABELS, LANES, MOD } from "../lib/format";
 import { useListNav } from "../lib/hooks";
-import { type ListFilter, useInbox, useMoveTask, useProjects, useTasks } from "../lib/queries";
+import { type ListFilter, useInbox, useProjects, useTasks } from "../lib/queries";
 import { href, navigate } from "../lib/router";
 import { openHandoff, openNewTask, useUi } from "../lib/ui-store";
 import { Header, type ViewKind } from "../shell/Header";
-import { WeekView } from "./Week";
+import { Board } from "./Board";
 
 type Scope = { kind: "all" } | { kind: "lane"; lane: Lane } | { kind: "project"; key: string };
 
@@ -25,27 +24,24 @@ export function TasksPage({ scope, view }: { scope: Scope; view: ViewKind }) {
   const projects = useProjects().data ?? [];
   const project = scope.kind === "project" ? projects.find((p) => p.key === scope.key) : undefined;
   const title = scope.kind === "lane" ? LANE_LABELS[scope.lane] : scope.kind === "project" ? (project?.name ?? scope.key) : "All tasks";
-  const icon = scope.kind === "lane" ? <StatusIcon lane={scope.lane} size={16} /> : scope.kind === "project" ? <span className="proj-square lg" style={{ background: project?.color }} /> : <Layers size={16} strokeWidth={1.5} />;
+  const icon = scope.kind === "lane" ? <StatusIcon lane={scope.lane} size={16} /> : scope.kind === "project" ? <span className="proj-square lg" style={{ background: project?.color }} /> : <NavIcon kind="all" size={16} />;
 
-  const onView = (v: ViewKind) => {
-    if (scope.kind === "project") return navigate(href.project(scope.key, v));
-    if (v === "board") return navigate("/board");
-    if (v === "week") return navigate("/week");
-    return navigate(scope.kind === "lane" ? href.lane(scope.lane) : "/all");
-  };
+  // All tasks and projects switch between board and list; lanes are always a list.
+  const switchable = scope.kind !== "lane";
+  const onView = (v: ViewKind) => (scope.kind === "project" ? navigate(href.project(scope.key, v)) : navigate(v === "board" ? "/board" : "/all"));
 
   return (
     <div className="page">
       <Header
         title={title}
         icon={icon}
-        view={view}
-        onView={onView}
+        doneToggle={switchable && view === "list"}
+        view={switchable ? view : undefined}
+        onView={switchable ? onView : undefined}
         newTaskDefaults={{ ...(scope.kind === "lane" ? { lane: scope.lane } : {}), ...(scope.kind === "project" ? { project: scope.key } : {}) }}
       />
-      {view === "board" && <Board scope={scope} />}
-      {view === "list" && (scope.kind === "lane" ? <LaneList lane={scope.lane} /> : <GroupedList scope={scope} />)}
-      {view === "week" && <WeekView project={scope.kind === "project" ? scope.key : null} />}
+      {view === "board" && switchable && <BoardFor scope={scope} />}
+      {(view === "list" || !switchable) && (scope.kind === "lane" ? <LaneList lane={scope.lane} /> : <GroupedList scope={scope} />)}
     </div>
   );
 }
@@ -56,80 +52,10 @@ function scopeFilter(scope: Scope, includeDone: boolean): ListFilter {
   return { include_done: includeDone };
 }
 
-const DONE_PREVIEW = 30;
-
-function Board({ scope }: { scope: Scope }) {
+function BoardFor({ scope }: { scope: Scope }) {
   const q = useTasks(scopeFilter(scope, true));
   const tasks = useFiltered(q.data);
-  const move = useMoveTask();
-  const [dragOver, setDragOver] = useState<Lane | null>(null);
-  const [showAllDone, setShowAllDone] = useState(false);
-  const cols = useMemo(() => {
-    const m = new Map<Lane, TaskSummary[]>(LANES.map((l) => [l, []]));
-    for (const t of tasks) m.get(t.lane)!.push(t);
-    return m;
-  }, [tasks]);
-  const navIds = useMemo(() => LANES.flatMap((l) => (l === "done" && !showAllDone ? cols.get(l)!.slice(0, DONE_PREVIEW) : cols.get(l)!).map((t) => t.id)), [cols, showAllDone]);
-  const focused = useListNav(navIds);
-  const onDragStart = useCallback((e: React.DragEvent, id: string) => {
-    e.dataTransfer.setData("text/lane-task", id);
-    e.dataTransfer.effectAllowed = "move";
-  }, []);
-
-  if (q.isLoading) return <div className="page-body loading" />;
-  return (
-    <div className="board" data-testid="board">
-      {LANES.map((l) => {
-        const items = cols.get(l)!;
-        const shown = l === "done" && !showAllDone ? items.slice(0, DONE_PREVIEW) : items;
-        return (
-          <section
-            key={l}
-            className={`board-col ${dragOver === l ? "drag-over" : ""}`}
-            aria-label={LANE_LABELS[l]}
-            onDragOver={(e) => {
-              if (e.dataTransfer.types.includes("text/lane-task")) {
-                e.preventDefault();
-                setDragOver(l);
-              }
-            }}
-            onDragLeave={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOver(null);
-            }}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDragOver(null);
-              const id = e.dataTransfer.getData("text/lane-task");
-              const t = tasks.find((x) => x.id === id);
-              if (t && t.lane !== l) move.mutate({ id, lane: l });
-            }}
-          >
-            <div className="board-col-head">
-              <StatusIcon lane={l} />
-              <span>{LANE_LABELS[l]}</span>
-              <span className="nav-count">{items.length}</span>
-              <span className="spacer" />
-              {l !== "done" && (
-                <button type="button" className="icon-btn" aria-label={`New task in ${LANE_LABELS[l]}`} onClick={() => openNewTask({ lane: l, ...(scope.kind === "project" ? { project: scope.key } : {}) })}>
-                  +
-                </button>
-              )}
-            </div>
-            <div className="board-col-body">
-              {shown.map((t) => (
-                <BoardCard key={t.id} t={t} focused={focused === t.id} onDragStart={onDragStart} />
-              ))}
-              {l === "done" && items.length > DONE_PREVIEW && !showAllDone && (
-                <button type="button" className="board-more" onClick={() => setShowAllDone(true)}>
-                  Show all {items.length}
-                </button>
-              )}
-            </div>
-          </section>
-        );
-      })}
-    </div>
-  );
+  return <Board tasks={tasks} loading={q.isLoading} project={scope.kind === "project" ? scope.key : undefined} />;
 }
 
 /** Proposals and next actions → one inline suggestion per task (no per-card queries). */
@@ -174,7 +100,7 @@ function LaneList({ lane }: { lane: Lane }) {
           <ListCard key={t.id} t={t} focused={focused === t.id} suggestion={suggestions.get(t.id) ?? null} />
         ))}
         {tasks.length === 0 && (
-          <Empty title={`Nothing in ${LANE_LABELS[lane]}`}>
+          <Empty center title={`Nothing in ${LANE_LABELS[lane]}`}>
             <button type="button" className="link" onClick={() => openNewTask({ lane })}>
               Create a task
             </button>
@@ -186,7 +112,7 @@ function LaneList({ lane }: { lane: Lane }) {
 }
 
 function GroupedList({ scope }: { scope: Scope }) {
-  const [showDone, setShowDone] = useState(false);
+  const showDone = useUi((s) => s.filter.showDone);
   const q = useTasks(scopeFilter(scope, showDone));
   const tasks = useFiltered(q.data);
   const groups = useMemo(() => LANES.map((l) => ({ lane: l, items: tasks.filter((t) => t.lane === l) })).filter((g) => g.items.length > 0), [tasks]);
@@ -207,10 +133,7 @@ function GroupedList({ scope }: { scope: Scope }) {
             ))}
           </section>
         ))}
-        {groups.length === 0 && <Empty title="No tasks yet">Press {MOD}N to add one.</Empty>}
-        <button type="button" className="link show-done" onClick={() => setShowDone((s) => !s)}>
-          {showDone ? "Hide done" : "Show done"}
-        </button>
+        {groups.length === 0 && <Empty center title="No tasks yet">Press {MOD}N to add one.</Empty>}
       </div>
     </div>
   );

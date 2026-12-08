@@ -17,6 +17,7 @@ import { SearchModal } from "./views/SearchModal";
 import { SettingsPage } from "./views/settings/Settings";
 import { SyncPage } from "./views/Sync";
 import { SessionsPage } from "./views/Sessions";
+import { ThisWeekPage } from "./views/ThisWeek";
 import { TaskDetailPage } from "./views/task/TaskDetail";
 import { TasksPage } from "./views/Tasks";
 import { TrayPage } from "./views/Tray";
@@ -130,8 +131,6 @@ function Page({ route }: { route: Route }) {
       return <TasksPage key="all" scope={{ kind: "all" }} view="list" />;
     case "board":
       return <TasksPage key="board" scope={{ kind: "all" }} view="board" />;
-    case "week":
-      return <TasksPage key="week" scope={{ kind: "all" }} view="week" />;
     case "lane":
       return <TasksPage key={`lane-${route.lane}`} scope={{ kind: "lane", lane: route.lane }} view="list" />;
     case "project":
@@ -146,6 +145,8 @@ function Page({ route }: { route: Route }) {
       return <SyncPage />;
     case "sessions":
       return <SessionsPage />;
+    case "this_week":
+      return <ThisWeekPage />;
     default:
       return null;
   }

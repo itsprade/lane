@@ -94,7 +94,9 @@ export function Dropdown({ trigger, children, open: openProp, onOpenChange, alig
 
 /** Keyboard-navigable list of items (↑/↓, Enter). */
 export function MenuList({ items, close, autoFocus = true }: { items: MenuItem[]; close: () => void; autoFocus?: boolean }) {
-  const [active, setActive] = useState(() => Math.max(0, items.findIndex((i) => i.selected)));
+  // Only the list with keyboard focus starts with a highlighted row; leaving a list with the mouse clears it,
+  // so a menu made of several lists never shows more than one highlight.
+  const [active, setActive] = useState(() => (autoFocus ? Math.max(0, items.findIndex((i) => i.selected)) : -1));
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (autoFocus) ref.current?.focus();
@@ -104,6 +106,7 @@ export function MenuList({ items, close, autoFocus = true }: { items: MenuItem[]
       ref={ref}
       tabIndex={-1}
       className="menu-list"
+      onMouseLeave={() => setActive(-1)}
       onKeyDown={(e) => {
         if (e.key === "ArrowDown" || e.key === "j") {
           e.preventDefault();

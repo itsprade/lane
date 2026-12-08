@@ -8,10 +8,10 @@ cask "lane" do
   sha256 arm:   "REPLACE_WITH_ARM64_SHA256",
          intel: "REPLACE_WITH_X64_SHA256"
 
-  url "https://github.com/OWNER/lane/releases/download/v#{version}/Lane_#{version}_#{arch}.dmg"
+  url "https://github.com/itsprade/lane/releases/download/v#{version}/Lane_#{version}_#{arch}.dmg"
   name "Lane"
   desc "Local-first task tracker driven by AI agents over MCP"
-  homepage "https://github.com/OWNER/lane"
+  homepage "https://github.com/itsprade/lane"
 
   depends_on macos: ">= :ventura"
 

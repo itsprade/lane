@@ -1,9 +1,10 @@
 // Small reusable primitives: Button, IconButton, Chip, FromToChip, Checkbox, Segmented, Avatar, Kbd, ProgressBar, CodeBlock, Toggle.
-import { Check, Copy } from "lucide-react";
+import { ArrowBigUp, ArrowRightToLine, Check, Command, Copy, CornerDownLeft } from "lucide-react";
 import { forwardRef, type ButtonHTMLAttributes, type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { actorStyle, fieldLabel, fmtValue } from "../lib/format";
 import { copyText } from "../lib/native";
 import { toast } from "../lib/toast";
+import { useUserName } from "../lib/profile";
 
 type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: "primary" | "secondary" | "ghost" | "agent" | "danger";
@@ -17,7 +18,7 @@ export const Button = forwardRef<HTMLButtonElement, BtnProps>(function Button({ 
     <button ref={ref} type="button" className={`btn btn-${variant} btn-${size} ${className ?? ""}`} {...rest}>
       {icon}
       {children !== undefined && <span>{children}</span>}
-      {kbd && <span className="btn-kbd">{kbd}</span>}
+      {kbd && <Keys combo={kbd} className="btn-kbd" />}
     </button>
   );
 });
@@ -116,7 +117,7 @@ export function Segmented<T extends string>({ value, options, onChange, size = "
     <div ref={ref} className={`segmented seg-${size} ${pill ? "has-pill" : ""}`} role="tablist">
       {pill && <span className="seg-pill" aria-hidden style={{ transform: `translateX(${pill.x}px)`, width: pill.w }} />}
       {options.map((o) => (
-        <button key={o.value} type="button" role="tab" aria-selected={o.value === value} title={o.title} className={o.value === value ? "active" : ""} onClick={() => onChange(o.value)}>
+        <button key={o.value} type="button" role="tab" aria-selected={o.value === value} title={o.title} aria-label={o.title} className={o.value === value ? "active" : ""} onClick={() => onChange(o.value)}>
           {o.label}
         </button>
       ))}
@@ -126,15 +127,56 @@ export function Segmented<T extends string>({ value, options, onChange, size = "
 
 export function Avatar({ actor, size = 20, title }: { actor: string | null | undefined; size?: number; title?: string }) {
   const s = actorStyle(actor);
+  const me = !actor || actor.toLowerCase() === "me";
+  const { full } = useUserName();
+  // You: your own initials. Small avatars get one letter so it never looks squeezed.
+  const mine = me && full ? full.split(/\s+/).map((w) => w[0] ?? "").join("").slice(0, 2).toUpperCase() : null;
+  const initials = (mine || s.initials).slice(0, size < 18 ? 1 : 2);
   return (
-    <span className="avatar" title={title ?? s.label} style={{ width: size, height: size, fontSize: Math.max(8, Math.round(size * 0.42)), background: `color-mix(in srgb, ${s.color} 22%, transparent)`, color: s.color }}>
-      {s.initials}
+    <span
+      className="avatar"
+      title={title ?? (me && full ? full : s.label)}
+      style={{ width: size, height: size, fontSize: Math.max(8, Math.round(size * (initials.length === 1 ? 0.58 : 0.42))), background: `color-mix(in srgb, ${s.color} 22%, transparent)`, color: s.color }}
+    >
+      {initials}
+    </span>
+  );
+}
+
+const KEY_ICON: Record<string, { icon: ReactNode; name: string }> = {
+  "⌘": { icon: <Command size={9} strokeWidth={2.2} />, name: "Command" },
+  "↵": { icon: <CornerDownLeft size={9} strokeWidth={2.2} />, name: "Return" },
+  "⇥": { icon: <ArrowRightToLine size={9} strokeWidth={2.2} />, name: "Tab" },
+  "⇧": { icon: <ArrowBigUp size={9} strokeWidth={2.2} />, name: "Shift" },
+};
+
+/** A shortcut as keycaps: "⌘↵" → [⌘][↵] drawn as icons; "Ctrl+N", "esc" and letters as text caps. */
+export function Keys({ combo, className }: { combo: string; className?: string }) {
+  const parts = combo.startsWith("Ctrl+") ? ["Ctrl", ...combo.slice(5)] : /^[a-z]{2,}$/i.test(combo) ? [combo] : [...combo];
+  const label = parts.map((k) => KEY_ICON[k]?.name ?? k).join(" ");
+  return (
+    <span className={`keys ${className ?? ""}`} aria-label={label}>
+      {parts.map((k, i) => (
+        <kbd key={i} className="key" aria-hidden>
+          {KEY_ICON[k]?.icon ?? k}
+        </kbd>
+      ))}
+    </span>
+  );
+}
+
+/** "[↵] save" — a keycap and what it does. */
+export function KeyHint({ keys, children }: { keys: string; children: ReactNode }) {
+  return (
+    <span className="key-hint">
+      <Keys combo={keys} />
+      {children}
     </span>
   );
 }
 
 export function Kbd({ children }: { children: ReactNode }) {
-  return <kbd className="kbd">{children}</kbd>;
+  return typeof children === "string" ? <Keys combo={children} /> : <kbd className="kbd">{children}</kbd>;
 }
 
 export function ProgressBar({ value, indeterminate }: { value: number; indeterminate?: boolean }) {
@@ -173,9 +215,10 @@ export function Spinner({ size = 14 }: { size?: number }) {
   return <span className="spinner" style={{ width: size, height: size }} aria-label="Loading" />;
 }
 
-export function Empty({ title, children, icon }: { title: string; children?: ReactNode; icon?: ReactNode }) {
+/** `center`: the empty state is the whole screen's content, so it sits in the middle of the screen. */
+export function Empty({ title, children, icon, center }: { title: string; children?: ReactNode; icon?: ReactNode; center?: boolean }) {
   return (
-    <div className="empty">
+    <div className={`empty ${center ? "empty-screen" : ""}`}>
       {icon && <div className="empty-icon">{icon}</div>}
       <div className="empty-title">{title}</div>
       {children && <div className="empty-body">{children}</div>}

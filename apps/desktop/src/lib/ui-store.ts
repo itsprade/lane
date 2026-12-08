@@ -8,10 +8,10 @@ export type UiState = {
   search: boolean;
   /** Ids of the last list the user looked at, for J/K on the detail page. */
   lastList: string[];
-  filter: { project: string | null; priority: string | null };
+  filter: { project: string | null; priority: string | null; showDone: boolean };
 };
 
-let state: UiState = { newTask: null, handoff: null, search: false, lastList: [], filter: { project: null, priority: null } };
+let state: UiState = { newTask: null, handoff: null, search: false, lastList: [], filter: { project: null, priority: null, showDone: false } };
 const subs = new Set<() => void>();
 
 export function setUi(patch: Partial<UiState> | ((s: UiState) => Partial<UiState>)) {

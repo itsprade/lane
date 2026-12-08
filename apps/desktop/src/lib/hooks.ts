@@ -1,3 +1,4 @@
+import { togglePlanned } from "./plan";
 import { useEffect, useRef, useState } from "react";
 import { isTypingTarget } from "./format";
 import { navigate, href } from "./router";
@@ -26,6 +27,11 @@ export function useListNav(ids: string[], enabled = true) {
           const id = list[next]!;
           requestAnimationFrame(() => document.querySelector(`[data-task-id="${id}"]`)?.scrollIntoView({ block: "nearest" }));
           return id;
+        });
+      } else if (e.key === "w" || e.key === "W") {
+        setFocused((cur) => {
+          if (cur) void togglePlanned(cur);
+          return cur;
         });
       } else if (e.key === "Enter") {
         setFocused((cur) => {

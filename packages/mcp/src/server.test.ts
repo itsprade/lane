@@ -24,12 +24,22 @@ const call = async (name: string, args: Record<string, unknown> = {}) => {
   return JSON.parse(text);
 };
 
-test("lists the 16 tools; direct tools hidden by default", async () => {
+test("lists the 17 tools; direct tools hidden by default", async () => {
   const { tools } = await client.listTools();
   const names = tools.map((t) => t.name).sort();
-  expect(names).toHaveLength(16);
+  expect(names).toHaveLength(17);
+  expect(names).toContain("get_week_plan");
   expect(names).not.toContain("create_task");
   expect(names).toContain("propose_change");
+});
+
+test("get_week_plan shows what the user planned", async () => {
+  const t = lane.createTask({ title: "Plan me" });
+  lane.planTasks([t.id]);
+  const plan = await call("get_week_plan");
+  expect(plan.week).toBe(lane.weekKey());
+  expect(plan.tasks.map((x: { id: string }) => x.id)).toContain(t.id);
+  expect(plan.candidates).toBeUndefined();
 });
 
 test("acceptance: 'add a task for PR <url> in mac-app, high' → proposal → approve → lane", async () => {
@@ -92,5 +102,5 @@ test("direct tools appear when the user enables them", async () => {
   await Promise.all([server.connect(a), c2.connect(b)]);
   const names = (await c2.listTools()).tools.map((t) => t.name);
   expect(names).toContain("move_task");
-  expect(names).toHaveLength(19);
+  expect(names).toHaveLength(20);
 });

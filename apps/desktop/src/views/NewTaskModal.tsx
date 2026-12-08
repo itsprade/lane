@@ -2,10 +2,10 @@
 import type { Lane, Priority, SubtaskOwner, Task } from "@lane/core/types";
 import { ChevronDown, GitPullRequest, Plus, Tag, X } from "lucide-react";
 import { useRef, useState } from "react";
-import { PriorityIcon, ProjectDot, Sparkle, StatusIcon } from "../components/icons";
+import { PriorityIcon, ProjectDot, StatusIcon } from "../components/icons";
 import { Dropdown, MenuList } from "../components/Menu";
 import { Modal } from "../components/Overlay";
-import { Avatar, Button, Checkbox, Spinner } from "../components/ui";
+import { Avatar, Button, Checkbox, KeyHint, Spinner } from "../components/ui";
 import { call } from "../lib/engine";
 import { findPrUrls, LANE_LABELS, LANES, MOD, PRIORITIES, PRIORITY_LABELS, prTitleFromUrl } from "../lib/format";
 import { useProjects, useSettings } from "../lib/queries";
@@ -127,57 +127,60 @@ export function NewTaskModal({ defaults }: { defaults: { lane?: Lane; project?: 
           }
         }}
       >
-        <input
-          ref={titleRef}
-          autoFocus
-          className="newtask-title"
-          placeholder="Task title — start with a verb"
-          value={title}
-          aria-label="Title"
-          data-testid="new-task-title"
-          onChange={(e) => setTitle(e.target.value)}
-          onPaste={(e) => onPaste(e, setTitle)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) {
-              e.preventDefault();
-              void submit();
-            }
-          }}
-        />
-        <textarea className="newtask-field" rows={2} placeholder="Goal: what should be true when this is done, and why" value={goal} onChange={(e) => setGoal(e.target.value)} onPaste={(e) => onPaste(e, setGoal)} aria-label="Goal" />
-        <textarea className="newtask-field" rows={1} placeholder="Done when…" value={doneWhen} onChange={(e) => setDoneWhen(e.target.value)} onPaste={(e) => onPaste(e, setDoneWhen)} aria-label="Done when" />
-
-        {prs.length > 0 && (
-          <div className="links">
-            {prs.map((u) => (
-              <span key={u} className="link-chip detected" title={u}>
-                <span className="link-chip-main">
-                  <GitPullRequest size={13} strokeWidth={1.5} />
-                  <span className="link-chip-title">{prTitleFromUrl(u)}</span>
+        {/* What: title, goal, done when */}
+        <div className="nt-text">
+          <input
+            ref={titleRef}
+            autoFocus
+            className="newtask-title"
+            placeholder="Task title — start with a verb"
+            value={title}
+            aria-label="Title"
+            data-testid="new-task-title"
+            onChange={(e) => setTitle(e.target.value)}
+            onPaste={(e) => onPaste(e, setTitle)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) {
+                e.preventDefault();
+                void submit();
+              }
+            }}
+          />
+          <textarea className="newtask-field" rows={2} placeholder="Goal: what should be true when this is done, and why" value={goal} onChange={(e) => setGoal(e.target.value)} onPaste={(e) => onPaste(e, setGoal)} aria-label="Goal" />
+          <textarea className="newtask-field" rows={1} placeholder="Done when…" value={doneWhen} onChange={(e) => setDoneWhen(e.target.value)} onPaste={(e) => onPaste(e, setDoneWhen)} aria-label="Done when" />
+          {prs.length > 0 && (
+            <div className="links">
+              {prs.map((u) => (
+                <span key={u} className="link-chip detected" title={u}>
+                  <span className="link-chip-main">
+                    <GitPullRequest size={13} strokeWidth={1.5} />
+                    <span className="link-chip-title">{prTitleFromUrl(u)}</span>
+                  </span>
+                  <button type="button" className="link-chip-x" aria-label="Remove PR" onClick={() => setPrs((p) => p.filter((x) => x !== u))}>
+                    <X size={11} />
+                  </button>
                 </span>
-                <button type="button" className="link-chip-x" aria-label="Remove PR" onClick={() => setPrs((p) => p.filter((x) => x !== u))}>
-                  <X size={11} />
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
+              ))}
+            </div>
+          )}
+        </div>
 
-        <div className="newtask-subtasks">
+        {/* Steps */}
+        <div className="nt-subtasks">
           {subtasks.map((s, i) => (
             <div key={i} className="subtask">
               <span className="checkbox ghost" />
               <span className="subtask-title">{s.title}</span>
-              <button type="button" className="owner-btn" onClick={() => setSubtasks((l) => l.map((x, j) => (j === i ? { ...x, owner: x.owner === "me" ? "agent" : "me" } : x)))}>
-                {s.owner === "agent" ? <span className="owner-agent"><Sparkle size={11} /></span> : <Avatar actor="me" size={18} />}
+              <button type="button" className="owner-btn" title={s.owner === "agent" ? "Agent" : "Me"} onClick={() => setSubtasks((l) => l.map((x, j) => (j === i ? { ...x, owner: x.owner === "me" ? "agent" : "me" } : x)))}>
+                {s.owner === "agent" ? <span className="agent-gradient-text small">Agent</span> : <Avatar actor="me" size={18} />}
               </button>
               <button type="button" className="icon-btn" aria-label="Remove subtask" onClick={() => setSubtasks((l) => l.filter((_, j) => j !== i))}>
                 <X size={12} />
               </button>
             </div>
           ))}
-          <div className="subtask new">
-            <Plus size={14} className="muted" />
+          <div className="nt-add-subtask">
+            <Plus size={14} />
             <input
               className="plain-input subtask-input"
               placeholder="Add subtask"
@@ -192,33 +195,37 @@ export function NewTaskModal({ defaults }: { defaults: { lane?: Lane; project?: 
                 }
               }}
             />
-            <span className="muted small nowrap">↵ add</span>
+            {subDraft.trim() && (
+              <span className="key-hints nowrap">
+                <KeyHint keys="↵">add</KeyHint>
+              </span>
+            )}
           </div>
         </div>
 
-        <div className="chips-row">
-          <Dropdown trigger={({ toggle }) => <button type="button" className="chip-select" onClick={toggle}><StatusIcon lane={lane} /> {LANE_LABELS[lane]} <ChevronDown size={12} /></button>}>
+        {/* Properties */}
+        <div className="nt-props">
+          <Dropdown trigger={({ toggle }) => <button type="button" className="chip-select" onClick={toggle}><StatusIcon lane={lane} /> {LANE_LABELS[lane]} <ChevronDown size={12} className="chip-caret" /></button>}>
             {(c) => <MenuList close={c} items={LANES.filter((l) => l !== "done").map((l) => ({ key: l, label: LANE_LABELS[l], icon: <StatusIcon lane={l} />, selected: l === lane, onSelect: () => setLane(l) }))} />}
           </Dropdown>
-          <Dropdown trigger={({ toggle }) => <button type="button" className="chip-select" onClick={toggle}><PriorityIcon priority={effPriority} /> {PRIORITY_LABELS[effPriority]} <ChevronDown size={12} /></button>}>
+          <Dropdown trigger={({ toggle }) => <button type="button" className="chip-select" onClick={toggle}><PriorityIcon priority={effPriority} /> {PRIORITY_LABELS[effPriority]} <ChevronDown size={12} className="chip-caret" /></button>}>
             {(c) => <MenuList close={c} items={PRIORITIES.map((p) => ({ key: p, label: PRIORITY_LABELS[p], icon: <PriorityIcon priority={p} />, selected: p === effPriority, onSelect: () => setPriority(p) }))} />}
           </Dropdown>
-          <Dropdown trigger={({ toggle }) => <button type="button" className="chip-select" onClick={toggle} data-testid="project-chip">{proj ? <><ProjectDot color={proj.color} /> {proj.name}</> : <span className="muted">No project</span>} <ChevronDown size={12} /></button>}>
+          <Dropdown trigger={({ toggle }) => <button type="button" className="chip-select" onClick={toggle} data-testid="project-chip">{proj ? <><ProjectDot color={proj.color} /> {proj.name}</> : <span className="muted">No project</span>} <ChevronDown size={12} className="chip-caret" /></button>}>
             {(c) => <MenuList close={c} items={[...projects.map((p) => ({ key: p.key, label: p.name, icon: <ProjectDot color={p.color} />, selected: p.key === project, onSelect: () => setProject(p.key) })), { key: "none", label: "No project", selected: !project, onSelect: () => setProject(null) }]} />}
+          </Dropdown>
+          <Dropdown trigger={({ toggle }) => <button type="button" className="chip-select" onClick={toggle}>{owner === "agent" ? <span className="agent-gradient-text">Agent</span> : <><Avatar actor="me" size={16} /> Me</>} <ChevronDown size={12} className="chip-caret" /></button>}>
+            {(c) => <MenuList close={c} items={[{ key: "me", label: "Me", icon: <Avatar actor="me" size={16} />, selected: owner === "me", onSelect: () => setOwner("me") }, { key: "agent", label: "Agent", selected: owner === "agent", onSelect: () => setOwner("agent") }]} />}
           </Dropdown>
           <label className="chip-select chip-input">
             <Tag size={12} />
             <input placeholder="Tags" value={tags} onChange={(e) => setTags(e.target.value)} aria-label="Tags" />
           </label>
-          <Dropdown trigger={({ toggle }) => <button type="button" className="chip-select" onClick={toggle}>{owner === "agent" ? <><Sparkle size={11} color="var(--agent-text)" /> Agent</> : <><Avatar actor="me" size={14} /> Me</>} <ChevronDown size={12} /></button>}>
-            {(c) => <MenuList close={c} items={[{ key: "me", label: "Me", selected: owner === "me", onSelect: () => setOwner("me") }, { key: "agent", label: "Agent", icon: <Sparkle size={11} />, selected: owner === "agent", onSelect: () => setOwner("agent") }]} />}
-          </Dropdown>
         </div>
 
-        <label className="check-label agent-check">
+        <label className="check-label nt-agent">
           <Checkbox checked={askAgent} onChange={setAskAgent} label={`Ask ${agentName} to add links and details`} />
-          <Sparkle size={12} color="var(--agent-text)" />
-          Ask {agentName} to add links and details
+          <span className="agent-gradient-text">Ask {agentName} to add links and details</span>
         </label>
       </div>
     </Modal>

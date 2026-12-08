@@ -256,12 +256,13 @@ Button (primary = gradient + dark text, secondary = border, ghost), Segmented co
 - **ContextEntry / comment:** `kind` (`comment` `decision` `finding` `left_off` `question` `note` `created`), `body`, `source` (Link), `author` (`me` `claude-code` `codex` `lane` …), `ask_agent` (bool, for comments), `at`
 - **Proposal:** `id`, `task_id` or `new_task` (JSON), `changes` (field → {from, to}), `reason`, `source`, `confidence` (`high` `medium` `low`), `bucket`, `status` (`open` `applied` `skipped`), `created_by`, `applied_at`
 - **Session:** `task_id`, `agent`, `session_ref`, `branch`, `subtask_id?`, `started_at`, `ended_at?`, `summary?`, `last_call_at`
+- **Week plan ("This week"):** `task_id`, `week` (local date of that week's Monday), `added_at`. Only the user plans (in the app); agents read it with `get_week_plan`. Unfinished tasks from earlier weeks show as carried over.
 - **Settings:** trust levels, terminal app, default agent, sources on/off, last sync time
 - **Undo log:** applied proposal id → inverse patch
 
 **Inbox buckets:** `approve`, `needs_input`, `review`, `blocked`, `ready_to_hand_off`, `drifting`, `fyi`. Every open proposal and every task with an actionable `next_action` lands in exactly one.
 
-### 6.2 Tools (15)
+### 6.2 Tools (16)
 Every write takes `source` and `reason`. Return the updated object.
 
 **Read**
@@ -273,6 +274,7 @@ Every write takes `source` and `reason`. Return the updated object.
 | `get_task` | `id` | Full task |
 | `search` | `query`, `include_done?` | Matches on title, link URLs, context |
 | `get_inbox` | `bucket?` | Open proposals + actionable tasks by bucket |
+| `get_week_plan` | — | This week's plan: `week`, tasks (with `carried` for unfinished ones from earlier weeks), done ones included |
 
 **Write directly**
 | Tool | Args | Effect |

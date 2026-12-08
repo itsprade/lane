@@ -1,11 +1,13 @@
 // Right panel (280 px): Status, Priority, Project, Next action, Waiting on, Tags, Created; Agent sessions.
 import { SessionItem } from "../../components/SessionRow";
 import type { NextActionOwner, Task } from "@lane/core/types";
-import { Square } from "lucide-react";
+import { CalendarCheck, Square } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { setPlanned } from "../../lib/plan";
 import { useState } from "react";
 import { PriorityIcon, ProjectDot, Sparkle } from "../../components/icons";
 import { Dropdown, MenuList } from "../../components/Menu";
-import { Avatar, Button, IconButton, Segmented } from "../../components/ui";
+import { Avatar, Button, IconButton, KeyHint, Segmented } from "../../components/ui";
 import { call } from "../../lib/engine";
 import { actorStyle, agentLabel, PRIORITIES, PRIORITY_LABELS, shortDate, timeAgo } from "../../lib/format";
 import { useProjects, useUpdateTask } from "../../lib/queries";
@@ -50,10 +52,25 @@ function TextPopover({ value, placeholder, onSave, display, testId }: { value: s
               }
             }}
           />
-          <div className="menu-field-hint">↵ save · esc cancel</div>
+          <div className="menu-field-hint key-hints">
+            <KeyHint keys="↵">save</KeyHint>
+            <KeyHint keys="esc">cancel</KeyHint>
+          </div>
         </div>
       )}
     </Dropdown>
+  );
+}
+
+/** Adds the task to this week's plan, or takes it off. */
+function PlanToggle({ id }: { id: string }) {
+  const planned = useQuery({ queryKey: ["plannedIds"], queryFn: () => call<string[]>("plannedIds") });
+  const on = planned.data?.includes(id) ?? false;
+  return (
+    <button type="button" className={`prop-value plan-toggle ${on ? "on" : ""}`} aria-pressed={on} onClick={() => void setPlanned([id], !on)}>
+      <CalendarCheck size={13} strokeWidth={1.6} />
+      {on ? "Planned" : <span className="muted">Add to this week</span>}
+    </button>
   );
 }
 
@@ -67,6 +84,9 @@ export function RightPanel({ task, priorityOpen, onPriorityOpen }: { task: Task;
     <aside className="right-panel" aria-label="Properties">
       <Row label="Status">
         <StatusMenu task={task} variant="row" />
+      </Row>
+      <Row label="This week">
+        <PlanToggle id={task.id} />
       </Row>
       <Row label="Priority">
         <Dropdown
@@ -134,7 +154,7 @@ export function RightPanel({ task, priorityOpen, onPriorityOpen }: { task: Task;
         <div className="rp-head">Agent work</div>
         {task.sessions.length === 0 && <div className="muted small">None yet. Hand off to start one.</div>}
         {task.sessions.map((s) => (
-          <SessionItem key={s.id} s={s} />
+          <SessionItem key={s.id} s={s} compact />
         ))}
       </div>
     </aside>

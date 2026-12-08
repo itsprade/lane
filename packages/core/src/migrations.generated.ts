@@ -14,5 +14,15 @@ export const MIGRATIONS: { version: number; name: string; sql: string }[] = [
     "version": 3,
     "name": "0002_bent_galactus.sql",
     "sql": "ALTER TABLE `sessions` ADD `cwd` text;--> statement-breakpoint\nALTER TABLE `sessions` ADD `kind` text DEFAULT 'handoff' NOT NULL;"
+  },
+  {
+    "version": 4,
+    "name": "0003_lazy_multiple_man.sql",
+    "sql": "CREATE TABLE `week_plan` (\n\t`task_id` text PRIMARY KEY NOT NULL,\n\t`week` text NOT NULL,\n\t`added_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')) NOT NULL,\n\tFOREIGN KEY (`task_id`) REFERENCES `tasks`(`id`) ON UPDATE cascade ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE INDEX `week_plan_week_idx` ON `week_plan` (`week`);"
+  },
+  {
+    "version": 5,
+    "name": "0004_pastel_project_colors.sql",
+    "sql": "-- Pastel candy palette: move projects still on the old default colours to their new equivalents.\nUPDATE `projects` SET `color` = CASE `color`\n  WHEN '#B48CF2' THEN '#C3AEFF'\n  WHEN '#4EA7FC' THEN '#86C8FF'\n  WHEN '#4CB782' THEN '#86E3B4'\n  WHEN '#E8A23A' THEN '#FFC27A'\n  WHEN '#E0A6D8' THEN '#FF9EC4'\n  WHEN '#9CCBFD' THEN '#8EE3E0'\n  WHEN '#F2994A' THEN '#FFAE9E'\n  WHEN '#7FD8F5' THEN '#D7E58A'\n  ELSE `color` END;\n"
   }
 ];

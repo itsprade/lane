@@ -4,7 +4,7 @@ import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
 import { StatusIcon } from "../../components/icons";
 import { Dropdown, MenuList } from "../../components/Menu";
-import { Kbd } from "../../components/ui";
+import { Kbd, KeyHint } from "../../components/ui";
 import { LANE_LABELS, LANES } from "../../lib/format";
 import { useMoveTask } from "../../lib/queries";
 
@@ -89,7 +89,9 @@ export function StatusMenu({ task, open, onOpenChange, variant = "button" }: { t
                 }
               }}
             />
-            <div className="menu-field-hint">↵ moves to Waiting</div>
+            <div className="menu-field-hint key-hints">
+              <KeyHint keys="↵">moves to Waiting</KeyHint>
+            </div>
           </div>
         </>
       )}

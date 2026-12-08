@@ -17,13 +17,12 @@ import type {
   SyncState,
   Task,
   TaskSummary,
-  WeekRow,
 } from "@lane/core/types";
 import { call } from "./engine";
 import { toastError } from "./toast";
 
 export type ListFilter = { lane?: Lane | Lane[]; project?: string; include_done?: boolean };
-export type Counts = { lanes: Record<Lane, number>; inbox: number; inbox_attention: number; all: number };
+export type Counts = { lanes: Record<Lane, number>; inbox: number; inbox_attention: number; all: number; this_week: number };
 export type TaskPatch = Partial<Pick<Task, "title" | "goal" | "done_when" | "description" | "lane" | "priority" | "project" | "tags" | "waiting_on" | "blocked_by">>;
 export type SubtaskPatch = Partial<Pick<SubtaskRow, "title" | "done" | "owner" | "notes" | "commit" | "blocks" | "parent_id" | "order">>;
 
@@ -34,7 +33,6 @@ export const qk = {
   projects: ["projects"] as const,
   inbox: ["inbox"] as const,
   settings: ["settings"] as const,
-  week: (start: string | null) => ["week", start] as const,
   sync: ["sync"] as const,
   clients: ["recentClients"] as const,
   calls: ["recentCalls"] as const,
@@ -55,8 +53,6 @@ export const useCounts = () => useQuery({ queryKey: qk.counts, queryFn: () => ca
 export const useProjects = () => useQuery({ queryKey: qk.projects, queryFn: () => call<Project[]>("listProjects") });
 export const useInbox = () => useQuery({ queryKey: qk.inbox, queryFn: () => call<Inbox>("getInbox") });
 export const useSettings = () => useQuery({ queryKey: qk.settings, queryFn: () => call<Settings>("getSettings") });
-export const useWeek = (start: string | null) =>
-  useQuery({ queryKey: qk.week(start), queryFn: () => call<{ start: string; rows: WeekRow[] }>("getWeek", start ?? undefined) });
 export const useSyncState = () => useQuery({ queryKey: qk.sync, queryFn: () => call<SyncState>("syncState"), meta: { static: true }, staleTime: Infinity });
 /** Tasks the agent is enriching; polls only while something is running. */
 export const useEnrichState = () =>

@@ -1,7 +1,6 @@
 // Get updates running (Flow-02).
 import type { SyncState } from "@lane/core/types";
 import { AlertTriangle, ArrowRight, Check, CircleDot, RefreshCw, X } from "lucide-react";
-import { Sparkle } from "../components/icons";
 import { Avatar, Button, Chip, Empty, ProgressBar, Spinner } from "../components/ui";
 import { startUpdates } from "../lib/actions";
 import { call } from "../lib/engine";
@@ -59,7 +58,7 @@ export function SyncPage() {
       <div className="page-body">
         <div className="sync">
           {!started ? (
-            <Empty title="No updates yet" icon={<RefreshCw size={22} />}>
+            <Empty center title="No updates yet" icon={<RefreshCw size={22} />}>
               Lane checks GitHub, the code on this Mac and your agent for anything new. Nothing changes until you approve it.
             </Empty>
           ) : (
@@ -84,7 +83,7 @@ export function SyncPage() {
                         {warn ? <AlertTriangle size={14} /> : src.state === "done" ? <Check size={14} /> : src.state === "reading" ? <Spinner size={12} /> : src.state === "error" ? <X size={14} /> : <CircleDot size={13} strokeWidth={1.5} />}
                       </span>
                       <span className="sync-source-label">
-                        {src.source === "agent" && <Sparkle size={11} color="var(--agent-text)" />} {sourceLabel(src)}
+                        {sourceLabel(src)}
                       </span>
                       {detail && (
                         <span className="muted small ellipsis" title={detail}>
@@ -98,11 +97,11 @@ export function SyncPage() {
                 })}
               </div>
 
+              {s.found.length > 0 && (
               <div className="sync-found">
                 <div className="section-head">
                   <h2>{s.running ? "Found so far" : "Found"}</h2>
                 </div>
-                {s.found.length === 0 && <div className="muted small">Nothing new yet.</div>}
                 {s.found.map((f, i) => (
                   <div key={`${f.proposal_id ?? f.task_id}-${i}`} className="found-row">
                     <Avatar actor={f.from} size={20} />
@@ -119,12 +118,6 @@ export function SyncPage() {
                   </div>
                 ))}
               </div>
-
-              {s.log.length > 0 && (
-                <details className="sync-log">
-                  <summary>Details</summary>
-                  <pre className="log mono">{s.log.join("\n")}</pre>
-                </details>
               )}
             </>
           )}

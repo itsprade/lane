@@ -29,14 +29,15 @@ function AgentBadge({ t }: { t: TaskSummary }) {
 }
 
 /** Compact board card. Memoised: the board re-renders often and can hold 500 tasks. */
-export const BoardCard = memo(function BoardCard({ t, focused, onDragStart }: { t: TaskSummary; focused?: boolean; onDragStart?: (e: React.DragEvent, id: string) => void }) {
+export const BoardCard = memo(function BoardCard({ t, focused, className, onPointerDown }: { t: TaskSummary; focused?: boolean; className?: string; onPointerDown?: (e: React.PointerEvent, t: TaskSummary) => void }) {
   return (
     <a
       href={href.task(t.id)}
-      className={`board-card ${focused ? "focused" : ""}`}
+      className={`board-card ${focused ? "focused" : ""} ${className ?? ""}`}
       data-task-id={t.id}
-      draggable={!!onDragStart}
-      onDragStart={onDragStart ? (e) => onDragStart(e, t.id) : undefined}
+      draggable={false}
+      onDragStart={(e) => e.preventDefault()}
+      onPointerDown={onPointerDown ? (e) => onPointerDown(e, t) : undefined}
     >
       <div className="bc-top">
         <span className="mono task-id">{t.id}</span>
