@@ -716,3 +716,26 @@ body.board-dragging, body.board-dragging * { cursor: grabbing !important; user-s
 /* ── Frosted header: content scrolls under it ── */
 .page > .header:has(+ .page-body) { position: absolute; top: 0; left: 0; right: 0; z-index: 6; background: color-mix(in srgb, var(--bg-app) 70%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); border-bottom-color: color-mix(in srgb, var(--border-1) 70%, transparent); }
 .page > .header + .page-body { padding-top: var(--header-h); scroll-padding-top: var(--header-h); }
+
+/* ── Calm inbox cards: title + actions, why, one quiet meta line ── */
+.inbox-row .ir-head, [data-theme="light"] .inbox-row .ir-head { background: none; border-bottom: 0; padding: 12px 14px 0; gap: 10px; }
+.inbox-row > .ir-main { padding: 4px 14px 12px 41px; gap: 10px; }
+.inbox-row.no-select > .ir-main { padding-left: 14px; }
+.ir-head .ir-text { font-size: 13.5px; }
+.ir-head .task-id { font-size: 11px; }
+.ir-head .ir-actions { margin: -2px 0; }
+.ir-item { gap: 12px; }
+.ir-item-main { gap: 4px; }
+.ir-item + .ir-item { padding-top: 10px; border-top: 1px solid var(--border-1); }
+.ir-why { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-2); }
+.ir-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 0; font-size: 11.5px; color: var(--text-4); line-height: 20px; }
+.ir-meta > * + *::before { content: "·"; margin: 0 6px; color: var(--text-4); }
+.ir-meta a { color: var(--text-3); text-decoration: none; }
+.ir-meta a:hover { color: var(--text-2); text-decoration: underline; text-underline-offset: 2px; }
+.ir-unsure { color: var(--warning-text, var(--text-3)); }
+.ir-proj { display: inline-flex; align-items: center; background: none; border: 0; padding: 0 6px; margin: 0 -6px; border-radius: var(--r-sm, 6px); font: inherit; color: var(--text-3); cursor: pointer; }
+.ir-proj:hover { background: var(--hover); color: var(--text-2); }
+.ir-meta > .ir-proj + *::before, .ir-meta > div:first-child + *::before { margin-left: 0; }
+.inbox-group-title::before { content: none; }
+.inbox-group-head .nav-count { background: var(--hover); color: var(--text-3); }
+.inbox-row:hover { border-color: var(--border-3); }

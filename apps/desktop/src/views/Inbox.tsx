@@ -1,12 +1,12 @@
 // Inbox (Flow-03): buckets, multi-select, bulk approve, 30 s undo.
 import type { Bucket, InboxItem, Project, Proposal } from "@mellow/core/types";
-import { Check, ChevronDown, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Sparkle, StatusIcon, NavIcon } from "../components/icons";
 import { ProjectsPicker, ProjectTags } from "../components/Projects";
 import { Dropdown, MenuList } from "../components/Menu";
 import { AnswerForm, ChangeList } from "../components/Suggestion";
-import { Avatar, Button, Checkbox, Chip, IconButton } from "../components/ui";
+import { Button, Checkbox, IconButton } from "../components/ui";
 import { approve, dismiss, undoApply } from "../lib/actions";
 import { undoLast } from "../lib/undo";
 import { call } from "../lib/engine";
@@ -358,10 +358,10 @@ function InboxCard({
   const keys = group.items.filter((i) => i.type === "proposal").map((i) => i.key);
   const sel = keys.filter((k) => selected.has(k)).length;
   const hasQuestion = group.items.some((i) => i.type === "proposal" && i.proposal.kind === "question");
-  const actor = first.type === "task" ? (first.task.next_action?.set_by ?? (first.bucket === "drifting" ? "mellow" : "me")) : (first.proposal.source?.kind ?? first.proposal.created_by);
   const task = first.type === "task" ? first.task : null;
   const p0 = first.type === "proposal" ? first.proposal : null;
-  const projRefs = p0 ? draftProjects(p0) : [];
+  // One thing to act on: its buttons sit on the title row. Several: each item carries its own.
+  const single = group.items.length === 1;
   const [preview, setPreview] = useState(false);
   return (
     <div
@@ -380,28 +380,24 @@ function InboxCard({
             onChange={(on, e) => onToggle(keys, on, (e as React.MouseEvent).shiftKey)}
           />
         ) : null}
-        {task || p0?.kind === "new_task" ? <Avatar actor={actor} size={20} /> : null}
         <div className="ir-title">
           {p0?.kind === "new_task" ? (
-            <>
-              <Chip tone="new">New</Chip>
-              <button type="button" className="ir-link ir-text ir-open" onClick={() => setPreview(true)} title="See the full suggestion" data-testid="suggestion-open">
-                {p0.new_task?.title}
-              </button>
-              {projRefs.length > 0 && <ProjectTags refs={projRefs} max={3} className="muted small" />}
-            </>
+            <button type="button" className="ir-link ir-text ir-open" onClick={() => setPreview(true)} title="See the full suggestion" data-testid="suggestion-open">
+              {p0.new_task?.title}
+            </button>
           ) : (
             <a href={href.task(group.taskId!)} className="ir-link">
               {task && <StatusIcon lane={task.lane} size={13} />}
-              <span className="mono task-id">{group.taskId}</span>
               <span className="ir-text">{task?.title ?? p0?.task_title}</span>
+              <span className="mono task-id">{group.taskId}</span>
             </a>
           )}
         </div>
+        {single && (first.type === "proposal" ? <ProposalActions p={first.proposal} onApprove={onApprove} onSkip={onSkip} /> : <StepAction item={first} />)}
       </div>
       <div className="ir-main">
         {group.items.map((it) =>
-          it.type === "task" ? <TaskStep key={it.key} item={it} /> : <ProposalBody key={it.key} p={it.proposal} projects={projects} onApprove={onApprove} onSkip={onSkip} />,
+          it.type === "task" ? <TaskStep key={it.key} item={it} actions={!single} /> : <ProposalBody key={it.key} p={it.proposal} actions={!single} onApprove={onApprove} onSkip={onSkip} />,
         )}
       </div>
       {preview && p0?.new_task && <SuggestionPanel p={p0} projects={projects} onClose={() => setPreview(false)} onApprove={onApprove} onSkip={onSkip} />}
@@ -409,55 +405,57 @@ function InboxCard({
   );
 }
 
-/** One suggestion inside a card, laid out like on the task page: who + when + actions, the change or question, then why. */
-function ProposalBody({ p, projects, onApprove, onSkip }: { p: Proposal; projects: Project[]; onApprove: (id: number) => void; onSkip: (id: number) => void }) {
+function ProposalActions({ p, onApprove, onSkip }: { p: Proposal; onApprove: (id: number) => void; onSkip: (id: number) => void }) {
+  return (
+    <div className="ir-actions">
+      <Button size="sm" variant="ghost" onClick={() => onSkip(p.id)}>
+        Dismiss
+      </Button>
+      {p.kind !== "question" && (
+        <Button size="sm" variant="secondary" onClick={() => onApprove(p.id)}>
+          Approve
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** One suggestion: what changes (or the question), why, then a quiet line with project, who, when and the source. */
+function ProposalBody({ p, actions, onApprove, onSkip }: { p: Proposal; actions: boolean; onApprove: (id: number) => void; onSkip: (id: number) => void }) {
   const who = actorStyle(p.source?.kind === "github" ? "github" : p.created_by).label;
   const reason = p.kind !== "question" && p.reason && p.reason !== p.question ? p.reason : null;
   return (
     <div className={`ir-item ir-item-${p.kind}`} data-pid={p.id}>
       <div className="ir-item-main">
-        <div className="suggestion-head">
-          <span className="suggestion-who agent-gradient-text">{p.kind === "question" ? `${who} asks` : `${who} suggests`}</span>
-          <span className="suggestion-time">{timeAgo(p.created_at)}</span>
-          {p.confidence === "low" && <Chip tone="muted">Not sure</Chip>}
-          <span className="spacer" />
-          <Button size="sm" variant="ghost" onClick={() => onSkip(p.id)}>
-            Dismiss
-          </Button>
-          {p.kind === "new_task" && <ProjectPicker p={p} />}
-          {p.kind !== "question" && (
-            <Button size="sm" variant="secondary" onClick={() => onApprove(p.id)}>
-              Approve
-            </Button>
-          )}
-        </div>
         {p.kind === "change" && p.changes && <ChangeList changes={p.changes} />}
         {p.kind === "question" && <AnswerForm p={p} />}
-        {p.kind !== "question" && (reason || p.source?.title) && (
-          <div className="change-field suggestion-why">
-            <div className="change-label">Why</div>
-            <div className="change-why">
-              {reason}
-              {p.source?.url ? (
-                <a className="ir-source" href={p.source.url} target="_blank" rel="noreferrer">
-                  {p.source.title ?? "Source"}
-                </a>
-              ) : (
-                p.source?.title && <span className="ir-source">{p.source.title}</span>
-              )}
-            </div>
-          </div>
-        )}
+        {reason && <p className="ir-why">{reason}</p>}
+        <div className="ir-meta">
+          {p.kind === "new_task" && <ProjectPicker p={p} />}
+          <span>{who}</span>
+          <span>{timeAgo(p.created_at)}</span>
+          {p.confidence === "low" && <span className="ir-unsure">Not sure</span>}
+          {p.source?.url ? (
+            <a href={p.source.url} target="_blank" rel="noreferrer">
+              {p.source.title ?? "Source"} ↗
+            </a>
+          ) : (
+            p.source?.title && p.source.title !== p.created_by && p.source.title !== who && <span>{p.source.title}</span>
+          )}
+        </div>
       </div>
+      {actions && <ProposalActions p={p} onApprove={onApprove} onSkip={onSkip} />}
     </div>
   );
 }
 
+/** The project tags are the picker: click them to change, or add one. */
 function ProjectPicker({ p }: { p: Proposal }) {
+  const refs = draftProjects(p);
   return (
     <ProjectsPicker
-      align="end"
-      value={draftProjects(p)}
+      align="start"
+      value={refs}
       onChange={async (next) => {
         try {
           await call("editProposal", p.id, { new_task: { projects: next } });
@@ -466,16 +464,16 @@ function ProjectPicker({ p }: { p: Proposal }) {
         }
       }}
       trigger={({ toggle }) => (
-        <Button size="sm" variant="ghost" onClick={toggle} icon={<ChevronDown size={13} />}>
-          Projects
-        </Button>
+        <button type="button" className="ir-proj" onClick={toggle} title="Change projects">
+          {refs.length > 0 ? <ProjectTags refs={refs} max={3} /> : "Add project"}
+        </button>
       )}
     />
   );
 }
 
-/** The task's next step (hand off, review, nudge…) inside its card. */
-function TaskStep({ item }: { item: Extract<InboxItem, { type: "task" }> }) {
+/** The button for a task's next step (hand off, review, nudge…). */
+function StepAction({ item }: { item: Extract<InboxItem, { type: "task" }> }) {
   const t = item.task;
   const action = async () => {
     switch (item.bucket) {
@@ -494,19 +492,29 @@ function TaskStep({ item }: { item: Extract<InboxItem, { type: "task" }> }) {
   };
   const label = { review: "Review", blocked: "Nudge", ready_to_hand_off: "Hand off", drifting: "Open", fyi: "Dismiss", needs_input: "Open", approve: "Open" }[item.bucket];
   return (
+    <div className="ir-actions">
+      <Button size="sm" variant={item.bucket === "ready_to_hand_off" ? "agent" : "secondary"} icon={item.bucket === "ready_to_hand_off" ? <Sparkle size={12} color="var(--agent-text)" /> : undefined} onClick={() => void action()}>
+        {label}
+      </Button>
+    </div>
+  );
+}
+
+/** The task's next step inside its card: what's needed, then who and the PR. */
+function TaskStep({ item, actions }: { item: Extract<InboxItem, { type: "task" }>; actions: boolean }) {
+  const t = item.task;
+  return (
     <div className="ir-item ir-item-step">
       <div className="ir-item-main">
-        <div className="ir-sub">
-          <span className="ir-reason">{item.reason}</span>
-          {t.next_action?.who && <span className="muted small">· {t.next_action.who}</span>}
-          {t.pr && <span className="muted small mono">#{t.pr.number}</span>}
-        </div>
+        <p className="ir-why">{item.reason}</p>
+        {(t.next_action?.who || t.pr) && (
+          <div className="ir-meta">
+            {t.next_action?.who && <span>{t.next_action.who}</span>}
+            {t.pr && <span className="mono">#{t.pr.number}</span>}
+          </div>
+        )}
       </div>
-      <div className="ir-actions">
-        <Button size="sm" variant={item.bucket === "ready_to_hand_off" ? "agent" : "secondary"} icon={item.bucket === "ready_to_hand_off" ? <Sparkle size={12} color="var(--agent-text)" /> : undefined} onClick={() => void action()}>
-          {label}
-        </Button>
-      </div>
+      {actions && <StepAction item={item} />}
     </div>
   );
 }
